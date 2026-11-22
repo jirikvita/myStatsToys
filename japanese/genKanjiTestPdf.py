@@ -56,7 +56,10 @@ romanji = ["kakarimasu", "nemasu", "tabemasu", "nomimasu",
             "maishuu", "maigetsu", "maiasa", "maiban", "konban", "mainichi",
             "juppun", "fun",
 
-            "han", "kokoro", "mizu", "ushi", "gohan", "mimi", "te", "neko", "sakana"
+            "han", "kokoro", "mizu", "ushi", "gohan", "mimi", "te", "neko", "sakana",
+
+            "kazoku", "ryoushin", "kyoudai",
+            "genki", "daiyoubu" 
 
            ]
 
@@ -134,6 +137,9 @@ japanese = {
     "han": ("半", "はん"), "kokoro": ("心", "こころ"), "mizu": ("水", "みず"),
     "ushi": ("牛", "うし"), "gohan": ("ご飯", "ごはん"), "mimi": ("耳", "みみ"),
     "te": ("手", "て"), "neko": ("猫", "ねこ"), "sakana": ("魚", "さかな"),
+    "kazoku": ("家族", "かぞく"), "ryoushin": ("両親", "りょうしん"),
+    "kyoudai": ("兄弟", "きょうだい"),
+    "genki": ("元気", "げんき"), "daiyoubu": ("大丈夫", "だいじょうぶ"),
 }
 
 
@@ -141,6 +147,9 @@ def make_latex():
     # Repeated entries in romanji represent the same vocabulary item.
     words = list(dict.fromkeys(romanji))
     random.shuffle(words)
+    kanji_only_words = list(words)
+    random.shuffle(kanji_only_words)
+    kanji_block = "".join(japanese[word][0] for word in kanji_only_words)
     lines = [
         r"\noindent " + japanese[word][0] + r"\quad\hrulefill\quad "
         + "（" + japanese[word][1] + "）" + r"\par\vspace{1em}"
@@ -154,6 +163,8 @@ def make_latex():
         r"\setlength{\parindent}{0pt}",
         r"\begin{document}",
         *lines,
+        r"\newpage",
+        r"\noindent " + kanji_block + r"\par",
         r"\end{document}",
         "",
     ])
