@@ -572,6 +572,15 @@ def plot_cross_hit_2d(
     return fig
 
 
+def dump_trigger_hit_counts(cross_hit_data: list[dict]) -> None:
+    """Print per-trigger (reference) channel hit counts used in cross-hit analysis."""
+    print("Trigger-channel hit counts (reference PMT hits):")
+    for row in sorted(cross_hit_data, key=lambda item: int(item["channel"])):
+        trigger_ch = int(row["channel"])
+        n_hits = int(row["n_ref_hits"])
+        print(f"  Trigger Ch {trigger_ch:02d}: {n_hits}")
+
+
 def run_exit_gui() -> None:
     """Open a tiny control GUI in the top-right; Exit closes all and quits."""
     if tk is None:
@@ -790,6 +799,7 @@ def main() -> None:
         coincidence_window_ns=args.crosshit_window_ns,
     )
     if cross_hit_data:
+        dump_trigger_hit_counts(cross_hit_data)
         plot_cross_hit_grid(
             cross_hit_data,
             output_dir,
