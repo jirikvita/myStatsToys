@@ -421,20 +421,20 @@ def build_cross_hit_histograms(
             test_times = np.array([], dtype=np.float64)
         test_times_by_channel[ch] = test_times
 
-    half_window_ns = 0.5 * coincidence_window_ns
-    results: list[dict] = []
-    total_refs = len(available_channels)
-    _print_progress(0, total_refs)
-    for idx_ref, ref_ch in enumerate(available_channels, start=1):
+    ref_times_by_channel: dict[int, np.ndarray] = {}
+    for ref_ch in available_channels:
         ref_times = times_by_channel[ref_ch]
         ref_adc_shifted = shifted_adc_by_channel[ref_ch]
         ref_mask = ref_adc_shifted >= threshold_ref
-        ref_selected_times = ref_times[ref_mask].astype(np.float64)
-        counts_by_test = np.zeros(CROSSHIT_CHANNEL_BINS, dtype=np.int64)
+        ref_times_by_channel[ref_ch] = ref_times[ref_mask].astype(np.float64)
 
-        for test_ch in available_channels:
-            if test_ch == ref_ch:
-                continue
+    half_window_ns = 0.5 * coincidence_window_ns
+    counts_matrix = np.zeros((CROSSHIT_CHANNEL_BINS, CROSSHIT_CHANNEL_BINS), dtype=np.int64)
+    total_refs = len(available_channels)
+    _print_progress(0, total_refs)
+    for idx_ref, ref_ch in enumerate(available_channels, start=1):
+        ref_selected_times = ref_times_by_channel[ref_ch]
+        for test_ch in available_channels[idx_ref:]:
             test_times = test_times_by_channel[test_ch]
             if ref_selected_times.size == 0 or test_times.size == 0:
                 continue
@@ -445,16 +445,20 @@ def build_cross_hit_histograms(
                 right = np.searchsorted(test_times, t_ref + half_window_ns, side="right")
                 if right > left:
                     match_count += 1
-            counts_by_test[test_ch] = match_count
 
+            counts_matrix[ref_ch, test_ch] = match_count
+            counts_matrix[test_ch, ref_ch] = match_count
+        _print_progress(idx_ref, total_refs)
+
+    results: list[dict] = []
+    for ref_ch in available_channels:
         results.append(
             {
                 "channel": ref_ch,
-                "counts_by_test_channel": counts_by_test,
-                "n_ref_hits": int(ref_selected_times.size),
+                "counts_by_test_channel": counts_matrix[ref_ch, :].copy(),
+                "n_ref_hits": int(ref_times_by_channel[ref_ch].size),
             }
         )
-        _print_progress(idx_ref, total_refs)
 
     print()
 
@@ -527,14 +531,20 @@ def plot_cross_hit_2d(
     coincidence_window_ns: float,
     dataset_tag: str | None = None,
 ) -> plt.Figure:
-    """Plot a 2D cross-hit map: reference channel vs test channel."""
+    """Plot a 2D cross-hit map: reference channel vs test channel (symmetrized)."""
     matrix = np.zeros((CROSSHIT_CHANNEL_BINS, CROSSHIT_CHANNEL_BINS), dtype=np.float64)
     for row in cross_hit_data:
         ref_ch = int(row["channel"])
         if not (CROSSHIT_CHANNEL_MIN <= ref_ch < CROSSHIT_CHANNEL_MAX):
             continue
         counts = np.asarray(row["counts_by_test_channel"], dtype=np.float64)
-        matrix[ref_ch, : counts.size] = counts
+        max_test = min(counts.size, CROSSHIT_CHANNEL_BINS)
+        for test_ch in range(max_test):
+            if test_ch == ref_ch:
+                continue
+            count = counts[test_ch]
+            matrix[ref_ch, test_ch] = count
+            matrix[test_ch, ref_ch] = count
 
     fig, ax = plt.subplots(figsize=(8.5, 7.0))
     image = ax.imshow(
