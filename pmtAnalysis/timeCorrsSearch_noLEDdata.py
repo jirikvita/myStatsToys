@@ -426,6 +426,65 @@ def plot_pulse_time_hist_grid(
     return fig
 
 
+def _build_cross_hit_counts(
+    available_channels: list[int],
+    ref_times_by_channel: dict[int, np.ndarray],
+    test_times_by_channel: dict[int, np.ndarray],
+    coincidence_window_ns: float,
+    later_peaks_only: bool,
+) -> list[dict]:
+    """Count reference hits with at least one matching test hit per channel pair."""
+    counts_matrix = np.zeros((CROSSHIT_CHANNEL_BINS, CROSSHIT_CHANNEL_BINS), dtype=np.int64)
+    total_refs = len(available_channels)
+    half_window_ns = 0.5 * coincidence_window_ns
+    if total_refs:
+        print(f"\rCross-hit analysis: [{'-' * 30}] 0/{total_refs} (  0.0%)", end="", flush=True)
+    for idx_ref, ref_ch in enumerate(available_channels):
+        ref_times = ref_times_by_channel[ref_ch]
+        test_channels = available_channels if later_peaks_only else available_channels[idx_ref + 1:]
+        for test_ch in test_channels:
+            if not later_peaks_only and test_ch == ref_ch:
+                continue
+            test_times = test_times_by_channel[test_ch]
+            if ref_times.size == 0 or test_times.size == 0:
+                continue
+
+            match_count = 0
+            for t_ref in ref_times:
+                if later_peaks_only:
+                    left = np.searchsorted(test_times, t_ref, side="right")
+                    right = np.searchsorted(test_times, t_ref + coincidence_window_ns, side="right")
+                else:
+                    left = np.searchsorted(test_times, t_ref - half_window_ns, side="left")
+                    right = np.searchsorted(test_times, t_ref + half_window_ns, side="right")
+                if right > left:
+                    match_count += 1
+
+            counts_matrix[ref_ch, test_ch] = match_count
+            if not later_peaks_only:
+                counts_matrix[test_ch, ref_ch] = match_count
+
+        done = idx_ref + 1
+        fraction = done / total_refs
+        filled = min(30, max(0, int(round(fraction * 30))))
+        bar = "#" * filled + "-" * (30 - filled)
+        print(
+            f"\rCross-hit analysis: [{bar}] {done}/{total_refs} ({fraction * 100.0:5.1f}%)",
+            end="",
+            flush=True,
+        )
+    if available_channels:
+        print()
+    return [
+        {
+            "channel": ref_ch,
+            "counts_by_test_channel": counts_matrix[ref_ch, :].copy(),
+            "n_ref_hits": int(ref_times_by_channel[ref_ch].size),
+        }
+        for ref_ch in available_channels
+    ]
+
+
 def build_channel_data_and_cross_hit_chunked(
     root_file: str,
     tree_name: str,
@@ -438,6 +497,7 @@ def build_channel_data_and_cross_hit_chunked(
     threshold_test: float,
     coincidence_window_ns: float,
     step_size: str,
+    later_peaks_only: bool = False,
 ) -> tuple[list[dict], list[dict]]:
     """Build per-channel plot inputs and cross-hit counts with chunked ROOT reads."""
     pulse_label = pulse_time_axis_label(pulse_time_source, pmt_pulse_modulo_ticks)
@@ -535,12 +595,27 @@ def build_channel_data_and_cross_hit_chunked(
                 state["pulse_time_sum"] += float(np.sum(pulse_valid, dtype=np.float64))
                 state["pulse_time_count"] += int(pulse_valid.size)
 
-                ref_times = pulse_valid[shifted_valid >= threshold_ref]
+                if later_peaks_only:
+                    # Folded option2 timestamps cannot establish chronological order.
+                    match_times, _ = compute_pulse_time_ns(
+                        pmt_time_finite[pulse_finite_mask],
+                        tdc_start_finite[pulse_finite_mask],
+                        pulse_time_source="option1",
+                        pmt_pulse_modulo_ticks=pmt_pulse_modulo_ticks,
+                    )
+                else:
+                    match_times = pulse_valid
+
+                ref_times = match_times[shifted_valid >= threshold_ref]
                 if ref_times.size > 0:
-                    state["ref_times_chunks"].append(ref_times.astype(np.float32, copy=False))
-                test_times = pulse_valid[shifted_valid >= threshold_test]
+                    state["ref_times_chunks"].append(
+                        ref_times if later_peaks_only else ref_times.astype(np.float32, copy=False)
+                    )
+                test_times = match_times[shifted_valid >= threshold_test]
                 if test_times.size > 0:
-                    state["test_times_chunks"].append(test_times.astype(np.float32, copy=False))
+                    state["test_times_chunks"].append(
+                        test_times if later_peaks_only else test_times.astype(np.float32, copy=False)
+                    )
 
     channel_data: list[dict] = []
     ref_times_by_channel: dict[int, np.ndarray] = {}
@@ -592,50 +667,10 @@ def build_channel_data_and_cross_hit_chunked(
     if not available_channels:
         return [], []
 
-    def _print_progress(done: int, total: int) -> None:
-        bar_width = 30
-        fraction = 1.0 if total <= 0 else done / total
-        filled = min(bar_width, max(0, int(round(fraction * bar_width))))
-        bar = "#" * filled + "-" * (bar_width - filled)
-        print(
-            f"\rCross-hit analysis: [{bar}] {done}/{total} ({fraction * 100.0:5.1f}%)",
-            end="",
-            flush=True,
-        )
-
-    half_window_ns = 0.5 * coincidence_window_ns
-    counts_matrix = np.zeros((CROSSHIT_CHANNEL_BINS, CROSSHIT_CHANNEL_BINS), dtype=np.int64)
-    total_refs = len(available_channels)
-    _print_progress(0, total_refs)
-    for idx_ref, ref_ch in enumerate(available_channels, start=1):
-        ref_selected_times = ref_times_by_channel[ref_ch]
-        for test_ch in available_channels[idx_ref:]:
-            test_times = test_times_by_channel[test_ch]
-            if ref_selected_times.size == 0 or test_times.size == 0:
-                continue
-
-            match_count = 0
-            for t_ref in ref_selected_times:
-                left = np.searchsorted(test_times, t_ref - half_window_ns, side="left")
-                right = np.searchsorted(test_times, t_ref + half_window_ns, side="right")
-                if right > left:
-                    match_count += 1
-
-            counts_matrix[ref_ch, test_ch] = match_count
-            counts_matrix[test_ch, ref_ch] = match_count
-        _print_progress(idx_ref, total_refs)
-    print()
-
-    cross_hit_data: list[dict] = []
-    for ref_ch in available_channels:
-        cross_hit_data.append(
-            {
-                "channel": ref_ch,
-                "counts_by_test_channel": counts_matrix[ref_ch, :].copy(),
-                "n_ref_hits": int(ref_times_by_channel[ref_ch].size),
-            }
-        )
-
+    cross_hit_data = _build_cross_hit_counts(
+        available_channels, ref_times_by_channel, test_times_by_channel,
+        coincidence_window_ns, later_peaks_only,
+    )
     return channel_data, cross_hit_data
 
 
@@ -648,19 +683,9 @@ def build_cross_hit_histograms(
     threshold_ref: float,
     threshold_test: float,
     coincidence_window_ns: float,
+    later_peaks_only: bool = False,
 ) -> list[dict]:
     """Build per-channel cross-hit counts versus test channel using option1 time in ns."""
-    def _print_progress(done: int, total: int) -> None:
-        bar_width = 30
-        fraction = 1.0 if total <= 0 else done / total
-        filled = min(bar_width, max(0, int(round(fraction * bar_width))))
-        bar = "#" * filled + "-" * (bar_width - filled)
-        print(
-            f"\rCross-hit analysis: [{bar}] {done}/{total} ({fraction * 100.0:5.1f}%)",
-            end="",
-            flush=True,
-        )
-
     times_by_channel: dict[int, np.ndarray] = {}
     shifted_adc_by_channel: dict[int, np.ndarray] = {}
     available_channels: list[int] = []
@@ -719,41 +744,10 @@ def build_cross_hit_histograms(
         ref_mask = ref_adc_shifted >= threshold_ref
         ref_times_by_channel[ref_ch] = ref_times[ref_mask].astype(np.float64)
 
-    half_window_ns = 0.5 * coincidence_window_ns
-    counts_matrix = np.zeros((CROSSHIT_CHANNEL_BINS, CROSSHIT_CHANNEL_BINS), dtype=np.int64)
-    total_refs = len(available_channels)
-    _print_progress(0, total_refs)
-    for idx_ref, ref_ch in enumerate(available_channels, start=1):
-        ref_selected_times = ref_times_by_channel[ref_ch]
-        for test_ch in available_channels[idx_ref:]:
-            test_times = test_times_by_channel[test_ch]
-            if ref_selected_times.size == 0 or test_times.size == 0:
-                continue
-
-            match_count = 0
-            for t_ref in ref_selected_times:
-                left = np.searchsorted(test_times, t_ref - half_window_ns, side="left")
-                right = np.searchsorted(test_times, t_ref + half_window_ns, side="right")
-                if right > left:
-                    match_count += 1
-
-            counts_matrix[ref_ch, test_ch] = match_count
-            counts_matrix[test_ch, ref_ch] = match_count
-        _print_progress(idx_ref, total_refs)
-
-    results: list[dict] = []
-    for ref_ch in available_channels:
-        results.append(
-            {
-                "channel": ref_ch,
-                "counts_by_test_channel": counts_matrix[ref_ch, :].copy(),
-                "n_ref_hits": int(ref_times_by_channel[ref_ch].size),
-            }
-        )
-
-    print()
-
-    return results
+    return _build_cross_hit_counts(
+        available_channels, ref_times_by_channel, test_times_by_channel,
+        coincidence_window_ns, later_peaks_only,
+    )
 
 
 def plot_cross_hit_grid(
@@ -764,6 +758,8 @@ def plot_cross_hit_grid(
     threshold_test: float,
     coincidence_window_ns: float,
     dataset_tag: str | None = None,
+    later_peaks_only: bool = False,
+    pulse_time_source: str = "option1",
 ) -> plt.Figure:
     """Plot per-reference-channel cross-hit histograms for integer channels in [0, 20)."""
     nrows, ncols = _grid_shape(len(cross_hit_data))
@@ -803,9 +799,13 @@ def plot_cross_hit_grid(
     for idx in range(len(cross_hit_data), nrows * ncols):
         axes[idx // ncols][idx % ncols].axis("off")
 
+    window_label = (
+        f"0 < test - ref <= {coincidence_window_ns:g} ns"
+        if later_peaks_only else f"window={coincidence_window_ns:g} ns"
+    )
     fig.suptitle(
         "Cross-channel coincidence counts "
-        f"(option1 time, window={coincidence_window_ns:g} ns, "
+        f"({pulse_time_source} time, {window_label}, "
         f"ref ADC>={threshold_ref:g}, test ADC>={threshold_test:g})"
     )
     fig.tight_layout()
@@ -821,8 +821,10 @@ def plot_cross_hit_2d(
     threshold_test: float,
     coincidence_window_ns: float,
     dataset_tag: str | None = None,
+    later_peaks_only: bool = False,
+    pulse_time_source: str = "option1",
 ) -> plt.Figure:
-    """Plot a 2D cross-hit map: reference channel vs test channel (symmetrized)."""
+    """Plot a 2D cross-hit map: reference channel vs test channel."""
     matrix = np.zeros((CROSSHIT_CHANNEL_BINS, CROSSHIT_CHANNEL_BINS), dtype=np.float64)
     for row in cross_hit_data:
         ref_ch = int(row["channel"])
@@ -831,11 +833,12 @@ def plot_cross_hit_2d(
         counts = np.asarray(row["counts_by_test_channel"], dtype=np.float64)
         max_test = min(counts.size, CROSSHIT_CHANNEL_BINS)
         for test_ch in range(max_test):
-            if test_ch == ref_ch:
+            if not later_peaks_only and test_ch == ref_ch:
                 continue
             count = counts[test_ch]
             matrix[ref_ch, test_ch] = count
-            matrix[test_ch, ref_ch] = count
+            if not later_peaks_only:
+                matrix[test_ch, ref_ch] = count
 
     fig, ax = plt.subplots(figsize=(8.5, 7.0))
     image = ax.imshow(
@@ -860,9 +863,13 @@ def plot_cross_hit_2d(
     ax.set_xticks(np.arange(CROSSHIT_CHANNEL_MIN, CROSSHIT_CHANNEL_MAX + 1))
     ax.set_yticks(np.arange(CROSSHIT_CHANNEL_MIN, CROSSHIT_CHANNEL_MAX + 1))
     ax.grid(True, linestyle="--", alpha=0.2)
+    window_label = (
+        f"0 < test - ref <= {coincidence_window_ns:g} ns"
+        if later_peaks_only else f"window={coincidence_window_ns:g} ns"
+    )
     title = (
         "Cross-hit 2D map "
-        f"(option1 time, window={coincidence_window_ns:g} ns, "
+        f"({pulse_time_source} time, {window_label}, "
         f"ref ADC>={threshold_ref:g}, test ADC>={threshold_test:g})"
     )
     if dataset_tag is not None:
@@ -999,8 +1006,13 @@ def main() -> None:
         default=COINCIDENCE_WINDOW_NS_DEFAULT,
         help=(
             "Full coincidence time window in ns for cross-hit matching "
-            "(default: %(default)s)."
+            "(default: %(default)s); in later-only mode this extends after the reference."
         ),
+    )
+    parser.add_argument(
+        "--later-peaks-only",
+        action="store_true",
+        help="Count test peaks strictly after the reference, within the full window.",
     )
     parser.add_argument(
         "--pedestal-dir",
@@ -1038,6 +1050,8 @@ def main() -> None:
     output_dir = args.output_dir or os.path.dirname(os.path.abspath(input_file))
     os.makedirs(output_dir, exist_ok=True)
     stem = os.path.splitext(os.path.basename(input_file))[0]
+    if args.later_peaks_only:
+        stem += "_later_peaks_only"
 
     pedestal_dir = args.pedestal_dir or os.path.join(
         os.path.dirname(os.path.abspath(input_file)), PEDESTAL_JSON_SUBDIR
@@ -1060,6 +1074,7 @@ def main() -> None:
         threshold_test=args.crosshit_threshold_test,
         coincidence_window_ns=args.crosshit_window_ns,
         step_size=args.step_size,
+        later_peaks_only=args.later_peaks_only,
     )
 
     if not channel_data:
@@ -1099,6 +1114,8 @@ def main() -> None:
             threshold_test=args.crosshit_threshold_test,
             coincidence_window_ns=args.crosshit_window_ns,
             dataset_tag=dataset_tag,
+            later_peaks_only=args.later_peaks_only,
+            pulse_time_source="option1" if args.later_peaks_only else args.pulse_time_source,
         )
         plot_cross_hit_2d(
             cross_hit_data,
@@ -1108,6 +1125,8 @@ def main() -> None:
             threshold_test=args.crosshit_threshold_test,
             coincidence_window_ns=args.crosshit_window_ns,
             dataset_tag=dataset_tag,
+            later_peaks_only=args.later_peaks_only,
+            pulse_time_source="option1" if args.later_peaks_only else args.pulse_time_source,
         )
     else:
         print("No channels available for cross-hit analysis.")

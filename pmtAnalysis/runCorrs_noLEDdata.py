@@ -30,19 +30,16 @@ from timeCorrsSearch_noLEDdata import (
     PEDESTAL_JSON_SUBDIR,
 )
 
-TESTER_DATE_RE = re.compile(r"TESTER_0_pmt_test_(\d{8})(?:_(\d{6}))?")
-MIN_TESTER_DATE = "20260901"
+DIRECTORY_DATE_RE = re.compile(r"(?<!\d)(\d{8})(?!\d)(?:_(\d{6})(?!\d))?")
 
 
 def discover_noled_root_files(base_dir: str) -> list[tuple[str, str]]:
-    """Return noLED ROOT files (directory name contains 'noled', case-insensitive)."""
+    """Return ROOT files in TESTER* or test_run* directories containing noLED."""
     tester_dirs = []
     for path in os.listdir(base_dir):
-        match = TESTER_DATE_RE.match(path)
         if (
-            match
+            path.startswith(("TESTER", "test_run"))
             and "noled" in path.lower()
-            and match.group(1) >= MIN_TESTER_DATE
             and os.path.isdir(os.path.join(base_dir, path))
         ):
             tester_dirs.append(path)
@@ -57,7 +54,7 @@ def discover_noled_root_files(base_dir: str) -> list[tuple[str, str]]:
 
     def sort_key(path: str) -> tuple[str, str, float]:
         tester_dir = os.path.basename(os.path.dirname(path))
-        match = TESTER_DATE_RE.match(tester_dir)
+        match = DIRECTORY_DATE_RE.search(tester_dir)
         if match:
             date_str = match.group(1)
             time_str = match.group(2) or "000000"
@@ -72,8 +69,8 @@ def discover_noled_root_files(base_dir: str) -> list[tuple[str, str]]:
     for path in sorted_files:
         tester_dir = os.path.basename(os.path.dirname(path))
         filename = os.path.basename(path)
-        match = TESTER_DATE_RE.match(tester_dir)
-        date_label = match.group(1) if match else "00000000"
+        match = DIRECTORY_DATE_RE.search(tester_dir)
+        date_label = match.group(1) if match else "undated"
         labeled_files.append((f"{date_label} | {tester_dir}/{filename}", path))
     return labeled_files
 
@@ -177,7 +174,7 @@ def main() -> None:
 
     tk.Label(
         root,
-        text="Select ROOT file (newest TESTER_0_pmt_test_2026* dates first):",
+        text="Select ROOT file (dated directories newest first):",
         anchor="w",
         font=("TkDefaultFont", 11, "bold"),
     ).pack(fill="x", padx=10, pady=(2, 6))
@@ -263,7 +260,7 @@ def main() -> None:
     buttons_by_path: dict[str, tk.Button] = {}
     if not files:
         tk.Label(
-            frame, text="No noLED ROOT files found from September 2026 onwards.",
+            frame, text="No ROOT files found in TESTER* or test_run* noLED directories.",
             fg="darkred", anchor="w",
         ).pack(fill="x", padx=10, pady=10)
     for label, path in files:

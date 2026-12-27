@@ -25,6 +25,7 @@ LAUNCH_TARGETS: list[tuple[str, str]] = [
     ("Run TTs", "runTTs.py"),
     ("Run Corrs", "runCorrs.py"),
     ("Run Corrs noLED", "runCorrs_noLEDdata.py"),
+    ("Run Corrs noLED (later peaks)", "runCorrs_noLEDdata_laterPeaksOnly.py"),
     ("Dark rates analyze", "darkRatesAnalyze.py"),
 ]
 

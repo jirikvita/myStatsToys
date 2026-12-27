@@ -18,8 +18,8 @@ import numpy as np
 LOG_AXIS_MIN = 5.0
 LOG_AXIS_MAX = 12.5
 SPIKE_THRESHOLD = 3000.0
-SPIKE_DELTA_BIN_WIDTH = 10
-SPIKE_DELTA_ZOOM_RANGE = (3500, 6500)
+SPIKE_DELTA_BIN_WIDTH = 20
+SPIKE_DELTA_ZOOM_RANGE = (4000, 6000)
 PLOT_PAIRWISE_CORRELATIONS = False
 
 
@@ -269,7 +269,6 @@ def plot_spike_delta_histograms(
 ) -> None:
 	plt.figure(figsize=(11, 5))
 
-	alpha = 1.0 / max(1, len(channels))
 	all_delta_seconds: list[float] = []
 	for ch in channels:
 		spike_times = _spike_centers_from_runs(series.get(ch, []), threshold=SPIKE_THRESHOLD)
@@ -286,7 +285,7 @@ def plot_spike_delta_histograms(
 		all_delta_seconds.extend(delta_seconds)
 		last_edge = (math.floor(max(delta_seconds) / SPIKE_DELTA_BIN_WIDTH) + 1) * SPIKE_DELTA_BIN_WIDTH
 		bin_edges = np.arange(0, last_edge + SPIKE_DELTA_BIN_WIDTH, SPIKE_DELTA_BIN_WIDTH)
-		plt.hist(delta_seconds, bins=bin_edges, alpha=alpha, label=f"Ch {ch}")
+		plt.hist(delta_seconds, bins=bin_edges, alpha=0.4, label=f"Ch {ch}")
 
 	if not all_delta_seconds:
 		# Keep the analysis flow running even when no spike deltas are available.

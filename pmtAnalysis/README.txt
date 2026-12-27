@@ -31,6 +31,13 @@ python plotConv.py
 ./timeWalkAnalysis.py TESTER_0_pmt_test_20260812_115919_MCP_3p05kV_dataTaking_Thr15mV/data_run_20260812_121315_data_taking_run.root
 ./timeWalkAnalysis.py TESTER_0_pmt_test_20260812_125451_3p05kV_dataTaking_Thr10mV/data_run_20260812_130404_data_taking_run.root
 
+The runCorrs_noLEDdata.py launcher lists ROOT files directly inside TESTER* or
+test_run* directories whose names contain noLED (case-insensitive).
+The later-peaks launcher uses unwrapped option1 timestamps and counts a reference
+hit when a test hit follows it by more than 0 and at most the full window in ns. It evaluates each direction
+separately, including same-channel later hits, and saves plots with a
+_later_peaks_only suffix.
+
 13.8.2026:
 analysis of channels 1 (PMT) and 6 (MCP):
 ./timeWalkAnalysis.py TESTER_0_pmt_test_20260813_153745_MCP6_PMT1_Thr15mV/data_run_20260813_154552_data_taking_run.root
