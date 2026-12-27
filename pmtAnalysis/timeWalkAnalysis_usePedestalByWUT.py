@@ -55,7 +55,9 @@ PULSE_TIME_2D_Y_RANGE_OPTION1_NS: tuple[float, float] | None = (2.0, 2030.0)
 #PULSE_TIME_2D_Y_RANGE_OPTION2_NS: tuple[float, float] | None = (140.0, 160.0)
 
 # new data since ~Nov 16th 2026 ++
-PULSE_TIME_2D_Y_RANGE_OPTION2_NS: tuple[float, float] | None = (-10.0, 10.0)
+#PULSE_TIME_2D_Y_RANGE_OPTION2_NS: tuple[float, float] | None = (140.0, 160.0)
+#PULSE_TIME_2D_Y_RANGE_OPTION2_NS: tuple[float, float] | None = (-10, 10)
+PULSE_TIME_2D_Y_RANGE_OPTION2_NS: tuple[float, float] | None = (-1051       0, -10490)
 # Center option2 times and cycle boundaries around each period's zero.
 OPTION2_CENTERED_MODULO = True
 

@@ -18,6 +18,9 @@ import numpy as np
 LOG_AXIS_MIN = 5.0
 LOG_AXIS_MAX = 12.5
 SPIKE_THRESHOLD = 3000.0
+SPIKE_DELTA_BIN_WIDTH = 10
+SPIKE_DELTA_ZOOM_RANGE = (3500, 6500)
+PLOT_PAIRWISE_CORRELATIONS = False
 
 
 # Keep widget objects alive for the lifetime of the UI.
@@ -153,7 +156,7 @@ def plot_pairwise_scatter_grid(
 	n_rows = math.ceil(n_pairs / n_cols)
 
 	fig, axes = plt.subplots(n_rows, n_cols, figsize=(4.2 * n_cols, 3.8 * n_rows), squeeze=False)
-	palette = plt.cm.get_cmap("tab20", max(1, n_pairs))
+	palette = plt.get_cmap("tab20", max(1, n_pairs))
 
 	for idx, (ch_x, ch_y, x_vals, y_vals) in enumerate(pairs):
 		row = idx // n_cols
@@ -262,11 +265,12 @@ def plot_spike_delta_histograms(
 	series: dict[str, list[tuple[datetime, float]]],
 	channels: list[str],
 	output_file: Path,
+	zoom_output_file: Path,
 ) -> None:
 	plt.figure(figsize=(11, 5))
 
-	alpha = 1.0 / len(channels)
-	has_data = False
+	alpha = 1.0 / max(1, len(channels))
+	all_delta_seconds: list[float] = []
 	for ch in channels:
 		spike_times = _spike_centers_from_runs(series.get(ch, []), threshold=SPIKE_THRESHOLD)
 		if len(spike_times) < 2:
@@ -279,10 +283,12 @@ def plot_spike_delta_histograms(
 		if not delta_seconds:
 			continue
 
-		has_data = True
-		plt.hist(delta_seconds, bins=50, alpha=alpha, label=f"Ch {ch}")
+		all_delta_seconds.extend(delta_seconds)
+		last_edge = (math.floor(max(delta_seconds) / SPIKE_DELTA_BIN_WIDTH) + 1) * SPIKE_DELTA_BIN_WIDTH
+		bin_edges = np.arange(0, last_edge + SPIKE_DELTA_BIN_WIDTH, SPIKE_DELTA_BIN_WIDTH)
+		plt.hist(delta_seconds, bins=bin_edges, alpha=alpha, label=f"Ch {ch}")
 
-	if not has_data:
+	if not all_delta_seconds:
 		# Keep the analysis flow running even when no spike deltas are available.
 		plt.title(f"Histogram of Consecutive Spike-Center Time Differences (r_mon > {int(SPIKE_THRESHOLD)})")
 		plt.xlabel("Time Difference Between Consecutive Spikes [s]")
@@ -296,17 +302,33 @@ def plot_spike_delta_histograms(
 			transform=plt.gca().transAxes,
 		)
 		plt.grid(True, linestyle="--", alpha=0.35)
-		plt.tight_layout()
-		plt.savefig(output_file, dpi=150)
-		return
-
-	plt.title(f"Histogram of Consecutive Spike-Center Time Differences (r_mon > {int(SPIKE_THRESHOLD)})")
-	plt.xlabel("Time Difference Between Consecutive Spikes [s]")
-	plt.ylabel("Count")
-	plt.grid(True, linestyle="--", alpha=0.35)
-	plt.legend()
+	else:
+		plt.title(f"Histogram of Consecutive Spike-Center Time Differences (r_mon > {int(SPIKE_THRESHOLD)})")
+		plt.xlabel("Time Difference Between Consecutive Spikes [s]")
+		plt.ylabel("Count")
+		plt.grid(True, linestyle="--", alpha=0.35)
+		plt.legend()
 	plt.tight_layout()
 	plt.savefig(output_file, dpi=150)
+
+	plt.figure(figsize=(11, 5))
+	zoom_min, zoom_max = SPIKE_DELTA_ZOOM_RANGE
+	zoom_deltas = [delta for delta in all_delta_seconds if zoom_min <= delta <= zoom_max]
+	zoom_bins = np.arange(zoom_min, zoom_max + SPIKE_DELTA_BIN_WIDTH, SPIKE_DELTA_BIN_WIDTH)
+	if zoom_deltas:
+		mean = np.mean(zoom_deltas)
+		std = np.std(zoom_deltas)
+		plt.hist(zoom_deltas, bins=zoom_bins, label=f"All channels: mean = {mean:.1f} s, std. dev. = {std:.1f} s")
+		plt.legend()
+	else:
+		plt.text(0.5, 0.5, "No consecutive spike differences in this interval.", ha="center", va="center", transform=plt.gca().transAxes)
+	plt.title(f"Summed Spike-Center Time Differences (r_mon > {int(SPIKE_THRESHOLD)})")
+	plt.xlabel("Time Difference Between Consecutive Spikes [s]")
+	plt.ylabel("Count")
+	plt.xlim(zoom_min, zoom_max)
+	plt.grid(True, linestyle="--", alpha=0.35)
+	plt.tight_layout()
+	plt.savefig(zoom_output_file, dpi=150)
 
 
 def print_spike_counts_linear(
@@ -363,7 +385,13 @@ def main() -> None:
 		"--scatter-output",
 		type=Path,
 		default=Path("dark_rates_pairwise_scatter_channels_1_2_3_5_8.png"),
-		help="Output pairwise scatter-grid PNG path",
+		help="Output pairwise scatter-grid PNG path (when enabled)",
+	)
+	parser.add_argument(
+		"--pairwise-correlations",
+		action=argparse.BooleanOptionalAction,
+		default=PLOT_PAIRWISE_CORRELATIONS,
+		help="Enable or disable pairwise 2D correlation plots (default: %(default)s)",
 	)
 	parser.add_argument(
 		"--fft-output",
@@ -376,6 +404,12 @@ def main() -> None:
 		type=Path,
 		default=Path("dark_rates_spike_dt_hist_channels_1_2_3_5_8.png"),
 		help="Output histogram of consecutive spike time differences PNG path",
+	)
+	parser.add_argument(
+		"--spike-dt-zoom-output",
+		type=Path,
+		default=Path("dark_rates_spike_dt_hist_summed_zoom.png"),
+		help="Output summed spike time differences histogram zoom PNG path",
 	)
 	parser.add_argument(
 		"--linear",
@@ -392,9 +426,9 @@ def main() -> None:
 		return resolved
 
 	output_path = to_output_path(args.output)
-	scatter_output_path = to_output_path(args.scatter_output)
 	fft_output_path = to_output_path(args.fft_output)
 	spike_dt_output_path = to_output_path(args.spike_dt_output)
+	spike_dt_zoom_output_path = to_output_path(args.spike_dt_zoom_output)
 
 	with args.input.open("r", encoding="utf-8") as f:
 		data = json.load(f)
@@ -407,16 +441,20 @@ def main() -> None:
 	series = extract_rmon_series(data, channels)
 	use_log_scale = not args.linear
 	plot_rmon(series, channels, output_path, use_log_scale=use_log_scale)
-	plot_pairwise_scatter_grid(series, channels, scatter_output_path, use_log_scale=use_log_scale)
+	if args.pairwise_correlations:
+		scatter_output_path = to_output_path(args.scatter_output)
+		plot_pairwise_scatter_grid(series, channels, scatter_output_path, use_log_scale=use_log_scale)
 	plot_fft_rate_histograms(series, channels, fft_output_path)
-	plot_spike_delta_histograms(series, channels, spike_dt_output_path)
+	plot_spike_delta_histograms(series, channels, spike_dt_output_path, spike_dt_zoom_output_path)
 	print_spike_counts_linear(series, channels, threshold=SPIKE_THRESHOLD)
 	add_exit_button()
 	plt.show()
 	print(f"Saved plot to: {output_path}")
-	print(f"Saved scatter grid to: {scatter_output_path}")
+	if args.pairwise_correlations:
+		print(f"Saved scatter grid to: {scatter_output_path}")
 	print(f"Saved FFT histogram plot to: {fft_output_path}")
 	print(f"Saved spike delta histogram plot to: {spike_dt_output_path}")
+	print(f"Saved summed spike delta histogram zoom to: {spike_dt_zoom_output_path}")
 
 
 if __name__ == "__main__":

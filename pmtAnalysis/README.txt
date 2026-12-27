@@ -9,6 +9,12 @@ readLecroyMultiWaveforms.py C4--mezzanine.txt
 
 --- DRs from the WUT fwk json file:
 ./darkRatesAnalyze.py ./TESTER_0_pmt_test_20260629_151733_63hDR/test_results_20260626_151733.json
+Pairwise 2D correlations are disabled by default; enable them with
+--pairwise-correlations or the checkbox in masterGui.py. Use
+--no-pairwise-correlations to override an enabled PLOT_PAIRWISE_CORRELATIONS default.
+The spike-center time differences use 10 s bins (SPIKE_DELTA_BIN_WIDTH). A separate summed-channel
+plot zooms to 3500-6500 s and reports the mean and population standard deviation
+of the differences in that interval. Use --spike-dt-zoom-output to name its PNG.
 
 --- DRs from WebMonitor's sqlite file, e.g.
 ./sqliteAnalyze.py Sqlite/20260713/158.194.88.101_monitor.sqlite

@@ -35,12 +35,12 @@ def load_logo(root: tk.Tk, path: str) -> ImageTk.PhotoImage:
         return ImageTk.PhotoImage(resized, master=root)
 
 
-def add_bottom_image(root: tk.Tk, parent: tk.Frame, path: str) -> None:
-    """Display a left-aligned image at one-third of the window width."""
+def add_bottom_image(root: tk.Tk, parent: tk.Frame, path: str, *, centered: bool = False) -> None:
+    """Display an image at one-third of the window width."""
     with Image.open(path) as image:
         original = image.copy()
     label = tk.Label(parent)
-    label.pack(side="left", anchor="n", padx=(0, 10))
+    label.pack(side="left", anchor="n", padx=(0, 0 if centered else 10))
     photo: ImageTk.PhotoImage | None = None
     displayed_width = 0
 
