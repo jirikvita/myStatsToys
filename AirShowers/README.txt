@@ -69,7 +69,8 @@ Optional new-physics suffix appears only if doNewPhysics=True:
 
 Note:
   mnlHad can appear as 99.0 or 999.0 depending on your settings/version.
-  Production default is mnlHad=999.0 (see consts.py comment: "PRODUCTION: 999!").
+  Local setup is intentionally mnlHad=99.0 to reduce risk that local test outputs overwrite production ROOT results.
+  For production runs, manually switch maxNlengthsHad to 999.0 in consts.py (see comment: "PRODUCTION: 999!").
 
 
 

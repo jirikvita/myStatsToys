@@ -151,6 +151,10 @@ The \texttt{tunables.makeTag()} fields map to output directory name components:
   \item optional suffixes for new physics: \texttt{MZprime}, \texttt{GammaZprime}, decay mode, and hadronic cross-section fraction.
 \end{itemize}
 
+\subsection{Local vs production setting for \texttt{maxNlengthsHad}}
+In this local setup, \texttt{maxNlengthsHad} is intentionally kept at \texttt{99.0} to reduce the chance that local test outputs overwrite production ROOT files.
+For production runs, this value should be changed manually to \texttt{999.0} in \texttt{consts.py} (marked by the in-code comment \texttt{PRODUCTION: 999!}).
+
 \section{Top-level PNG gallery (main package directory)}
 The following figures are all PNG assets located directly in the main \texttt{AirShowers/} package directory.
 
