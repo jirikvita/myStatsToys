@@ -1,139 +1,109 @@
-#!/usr/bin/python
+#!/usr/bin/python3
 
+import subprocess
+import sys
 import tkinter as tk
+from pathlib import Path
 from tkinter import messagebox
 
-from call_airsim import *
 
-###################################
-def update_label():
-    """Updates the label with the user's input."""
-    text = entry.get()
-    if text:
-        label.config(text=f"Hello, {text}!")
-    else:
-        label.config(text="Please enter a name!")
-
-###################################
-def get_logE():
-    """Retrieves the selected number from the Spinbox and shows it."""
-    selected_logE = spinbox.get()
-    messagebox.showinfo("Selected log(E)", f"You selected: {selected_logE}")
-    return selected_logE
-
-###################################
-def show_message():
-    """Displays a message based on the toggle state."""
-    if toggle_var.get():
-        messagebox.showinfo("Info", "You have enabled the toggle!")
-    else:
-        messagebox.showwarning("Warning", "Toggle is OFF!")
-
-###################################
-def update_theme():
-    """Switches between light and dark mode themes."""
-    if theme_var.get() == "black":
-        root.configure(bg="#2E2E2E")
-        label.config(bg="#2E2E2E", fg="white")
-    else:
-        root.configure(bg="white")
-        label.config(bg="white", fg="black")
-
-###################################
-def exit_app():
-    """Closes the application."""
-    root.destroy()
+BASE_DIR = Path(__file__).resolve().parent
+BTN_BG = "#c8f7c5"
+EXIT_BG = "#ffb3b3"
 
 
-###################################
-def run_app():
-    """Closes the application."""
-    selected_logE = get_logE()
-    argv = [sys.argv[0]]
-    argv.append(selected_logE)
-    simulate(argv)
-    return
+def _make_logo():
+    logo_path = BASE_DIR / "LOGO.PNG"
+    if not logo_path.exists():
+        return None
 
-    
+    image = tk.PhotoImage(file=str(logo_path))
+    max_width = 320
+    if image.width() > max_width:
+        scale = max(1, image.width() // max_width)
+        image = image.subsample(scale, scale)
+    return image
 
-###################################
-###################################
-###################################
+
+def _selected_loge(spinbox):
+    return spinbox.get().strip()
+
+
+def _run_test_shower(spinbox, elog_var, status_var):
+    elog = _selected_loge(spinbox)
+    if not elog:
+        messagebox.showwarning("Missing logE", "Please select logE first.")
+        return
+
+    elog_var.set(f"Selected logE: {elog}")
+    cmd = [sys.executable, "run_airsim.py", elog, "0", "0", "1"]
+    try:
+        subprocess.Popen(cmd, cwd=BASE_DIR)
+        status_var.set(f"Started test shower for logE={elog}")
+    except Exception as exc:
+        status_var.set("Failed to start test shower")
+        messagebox.showerror("Run failed", f"Could not start test shower.\n\n{exc}")
+
 
 def main(argv):
-    """Main function to initialize the GUI."""
-    global root, label, entry, spinbox, toggle_var, theme_var  # Make widgets accessible in functions
-
     root = tk.Tk()
-    root.title("Enhanced GUI")
-    root.geometry("400x400")
-    root.configure(bg="black")  # Default light mode
+    root.title("AirShowers Test GUI")
+    root.geometry("640x580")
+    root.minsize(620, 540)
 
-    # Label
-    label = tk.Label(root, text="Enter your name:", font=("Arial", 14), bg="white")
-    label.pack(pady=5)
+    status_var = tk.StringVar(value="Ready")
+    elog_var = tk.StringVar(value="Selected logE: 13.5")
 
-    # Entry field
-    entry = tk.Entry(root, font=("Arial", 12))
-    entry.insert(0, "Some value")  # Default value
-    entry.pack(pady=5)
+    top_frame = tk.Frame(root, padx=14, pady=10)
+    top_frame.pack(fill="x")
 
-    # Frame for horizontal buttons
-    button_frame = tk.Frame(root, bg="white")
-    button_frame.pack(pady=5)
+    tk.Label(top_frame, text="AirShowers - Test Shower", font=("Arial", 16, "bold")).pack(anchor="w")
+    tk.Label(top_frame, textvariable=status_var, fg="navy").pack(anchor="w", pady=(6, 0))
 
-    # Buttons inside frame
-    btn_update = tk.Button(button_frame, text="Greet Me", command=update_label)
-    btn_update.pack(side="left", padx=5)
+    controls = tk.Frame(root, padx=14, pady=12)
+    controls.pack(fill="both", expand=True)
 
-    btn_get_logE = tk.Button(button_frame, text="Show logE", command=get_logE)
-    btn_get_logE.pack(side="left", padx=5)
+    tk.Label(controls, text="Select logE:").pack(anchor="w")
+    spinbox = tk.Spinbox(controls, from_=11, to=15.5, increment=0.1, width=8, font=("Arial", 12))
+    spinbox.delete(0, "end")
+    spinbox.insert(0, "13.5")
+    spinbox.pack(anchor="w", pady=(4, 8))
 
-    # Numeric Input (Spinbox)
-    spinbox_label = tk.Label(root, text="Select logE:", font=("Arial", 12), bg="white")
-    spinbox_label.pack(pady=5)
+    tk.Label(controls, textvariable=elog_var).pack(anchor="w", pady=(0, 10))
 
-    spinbox = tk.Spinbox(root, from_=11, to=15, font=("Arial", 12), width=5)
-    spinbox.pack(pady=5)
+    tk.Button(
+        controls,
+        text="Show selected logE",
+        command=lambda: elog_var.set(f"Selected logE: {_selected_loge(spinbox)}"),
+        width=32,
+        pady=5,
+        bg=BTN_BG,
+    ).pack(anchor="w", pady=4)
 
-    # Toggle Checkbutton
-    toggle_var = tk.BooleanVar(value=False)
-    toggle_button = tk.Checkbutton(root, text="Enable Feature", variable=toggle_var, command=show_message)
-    toggle_button.pack(pady=5)
+    tk.Button(
+        controls,
+        text="Run test shower",
+        command=lambda: _run_test_shower(spinbox, elog_var, status_var),
+        width=32,
+        pady=5,
+        bg=BTN_BG,
+    ).pack(anchor="w", pady=4)
 
-    # Theme selection using Radiobuttons
-    theme_var = tk.StringVar(value="light")  # Default theme
-    rb_light = tk.Radiobutton(root, text="Light Mode", variable=theme_var, value="light", command=update_theme)
-    rb_dark = tk.Radiobutton(root, text="Dark Mode", variable=theme_var, value="black", command=update_theme)
+    tk.Button(controls, text="Exit", command=root.destroy, width=32, pady=5, bg=EXIT_BG).pack(anchor="w", pady=(12, 0))
 
-    rb_light.pack(pady=2)
-    rb_dark.pack(pady=2)
+    footer = tk.Frame(root, padx=14, pady=10)
+    footer.pack(side="bottom", fill="x")
 
-    # Run Sim Button
-    run_button = tk.Button(root, text="Simulate!", command=run_app, bg="red", fg="black")
-    run_button.pack(pady=10)
+    logo_image = _make_logo()
+    if logo_image is not None:
+        logo_label = tk.Label(footer, image=logo_image)
+        logo_label.image = logo_image
+        logo_label.pack()
 
-    
-    # Exit Button
-    exit_button = tk.Button(root, text="Exit", command=exit_app, bg="red", fg="white")
-    exit_button.pack(pady=10)
+    tk.Label(footer, text="(c) Jiri Kvita 2025--2026").pack(pady=(6, 0))
 
-    # Run Tkinter event loop
     root.mainloop()
 
 
-###################################
-###################################
-###################################
-
-# Run the main function when the script is executed
 if __name__ == "__main__":
     main(sys.argv)
-    print(f'...Thanks for running {sys.argv[0]}')
-    print('...Returning and kiling oneself!')
-    print('...So long, and thanks for all the fish!')
-    os.system('killall -9 gui.py')
-    
-###################################
-###################################
-###################################

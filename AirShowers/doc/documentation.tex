@@ -1,0 +1,194 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{float}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  urlcolor=blue
+}
+
+\title{AirShowers Technical Documentation}
+\author{Jiri Kvita}
+\date{December 2026}
+
+\newcommand{\airfig}[2]{
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.86\textwidth]{../#1}
+  \caption{#2}
+\end{figure}
+}
+
+\begin{document}
+\maketitle
+
+\section{Scope}
+This document summarizes the simulation model implemented in \texttt{airsim.py}, the physics/tuning constants defined in \texttt{consts.py}, the main classes and their responsibilities, and the memory-economy design of the particle representation.
+
+\section{Interaction model in \texttt{airsim.py}}
+\subsection{High-level flow}
+The event loop follows this structure:
+\begin{enumerate}
+  \item \textbf{Initialization}: a world (\texttt{cworld}) is created with geometry/range settings and tunables from \texttt{consts.tunables}.
+  \item \textbf{Primary setup}: \texttt{run\_airsim.py} creates a primary particle (\texttt{cpart}) and tags output files.
+  \item \textbf{Simulation loop}: \texttt{Simulate(...)} repeatedly calls \texttt{PerformInteractionStep(...)} until no active particles remain (or max-step guard is reached).
+  \item \textbf{Branching/interaction}: each particle is processed by \texttt{splitParticle(...)} according to PID and energy thresholds.
+  \item \textbf{Bookkeeping + plots}: particle counts, shower profile histogram (\texttt{h1Nx}), and optional drawing canvases are produced.
+\end{enumerate}
+
+\subsection{Physics branching logic}
+\begin{itemize}
+  \item \textbf{Electrons} (\texttt{pid='e'}): if $E > E_{c,\mathrm{EM}}$ they split electromagnetically (\texttt{e -> e + gamma}) with interaction distance sampled from EM length.
+  \item \textbf{Photons} (\texttt{pid='gamma'}): if $E > E_{c,\mathrm{pair}}$ they pair-produce (\texttt{gamma -> e + e}).
+  \item \textbf{Pions below hadronic threshold}: if \texttt{pi/Pi} and $E < E_{c,\pi}$ they decay via \texttt{twoParticleDecay} using decay lengths based on $\gamma c\tau$.
+  \item \textbf{Hadronic interactions}: for \texttt{pi/Pi/p} with $E \ge E_{c,\pi}$, hadrons are produced with multiplicity controlled by tunables (\texttt{PionsConst}, \texttt{sigmaPionConst}) and inelasticity sampled around \texttt{Inelasticity}.
+  \item \textbf{Optional new physics}: if \texttt{doNewPhysics=True}, resonance production around $M_{Z'}$ can be injected with probability \texttt{MZprimeHadXsectFraction}, followed by selected decay mode (\texttt{pipi/mumu/ee}).
+\end{itemize}
+
+\subsection{Interaction lengths and stochasticity}
+\begin{itemize}
+  \item Interaction locations are sampled from exponential laws (NumPy exponential sampler).
+  \item Effective displacement is capped by
+  \begin{itemize}
+    \item \texttt{maxNlengthsEM * gLength[pid]} for EM branch,
+    \item \texttt{maxNlengthsHad * gLength[pid]} for hadronic branch.
+  \end{itemize}
+  \item Randomness is used for branch decisions, multiplicities, inelasticity, and secondary energy sharing.
+\end{itemize}
+
+\section{Classes and data model}
+\subsection{\texttt{cworld} (\texttt{airsim.py})}
+Container for global run state:
+\begin{itemize}
+  \item drawing/frame settings (\texttt{x1/x2, y1/y2, SFy, deltaY}),
+  \item run controls (\texttt{debug}, \texttt{steps}, \texttt{maxgen}),
+  \item tunables (\texttt{self.Tunables = tunables()}),
+  \item output objects (ROOT file, histograms, 2D counters).
+\end{itemize}
+It also owns methods for:
+\begin{itemize}
+  \item command-line tune overrides (\texttt{updateTunables}),
+  \item output histogram creation (\texttt{makeOutHistos}),
+  \item world/canvas drawing.
+\end{itemize}
+
+\subsection{\texttt{cpart} (\texttt{airsim.py})}
+\texttt{cpart} is a lightweight dataclass for each particle:
+\begin{center}
+\texttt{E, pid, x, y, yend, xend}
+\end{center}
+with \texttt{@dataclass(slots=True)}.
+
+\subsection{Memory economy of \texttt{cpart}}
+The implementation explicitly uses \texttt{slots=True} to reduce per-instance overhead for large showers (many particles). This avoids a dynamic \texttt{\_\_dict\_\_} on every particle object and keeps memory footprint lower and more predictable while iterating over very large particle lists.
+
+\subsection{New-physics configuration classes (\texttt{consts.py})}
+\begin{itemize}
+  \item \texttt{decayModes} enum: \texttt{kPiPi}, \texttt{kMuMu}, \texttt{kee}.
+  \item \texttt{tunables}: central steering object for hadronic and new-physics parameters, including output-tag generation via \texttt{makeTag()}.
+\end{itemize}
+
+\section{Constants in \texttt{consts.py}}
+\subsection{Units and global constants}
+\begin{longtable}{>{\ttfamily}p{0.29\textwidth}p{0.66\textwidth}}
+\toprule
+Symbol & Meaning \\
+\midrule
+\endhead
+gMeV, gGeV, gTeV, geV & Energy conversion factors in GeV units. \\
+gkm, gm & Length helpers used by decay/path expressions. \\
+NA & Avogadro constant. \\
+airA, airRho & Effective air molecular mass and density assumptions. \\
+gEpsilon, gInfty & Numerical helper constants. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Interaction/critical scales}
+\begin{longtable}{>{\ttfamily}p{0.29\textwidth}p{0.66\textwidth}}
+\toprule
+Symbol & Meaning \\
+\midrule
+\endhead
+gX0 & EM radiation length in air. \\
+gIntLengthGamma & Pair-conversion interaction length, $9/7 \cdot X_0$. \\
+gPiIntLength & Charged-pion inelastic interaction length. \\
+gHadIntLength & Hadronic (proton-like) interaction length. \\
+gECEM & EM critical energy (electron shower development scale). \\
+gECpair & Pair-production threshold helper ($2m_e$). \\
+ECpiThr & Pion-production/interaction threshold used by branch logic. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Particle property maps}
+\begin{longtable}{>{\ttfamily}p{0.29\textwidth}p{0.66\textwidth}}
+\toprule
+Map & Role \\
+\midrule
+\endhead
+gLength & Characteristic interaction length by PID. \\
+gctau & Decay length scale ($c\tau$) by PID. \\
+gmass & Particle rest mass table in GeV. \\
+gdaughters & Two-body daughter PID map for default decays/splits. \\
+glabel, gcol, glst, glwd & Plot labels and style metadata used in ROOT output. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Tunables used in output tags}
+The \texttt{tunables.makeTag()} fields map to output directory name components:
+\begin{itemize}
+  \item \texttt{Inelasticity}, \texttt{sigmaInelasticity},
+  \item \texttt{PionsConst}, \texttt{sigmaPionConst},
+  \item \texttt{maxNlengthsEM}, \texttt{maxNlengthsHad},
+  \item optional suffixes for new physics: \texttt{MZprime}, \texttt{GammaZprime}, decay mode, and hadronic cross-section fraction.
+\end{itemize}
+
+\section{Top-level PNG gallery (main package directory)}
+The following figures are all PNG assets located directly in the main \texttt{AirShowers/} package directory.
+
+\airfig{AirSim_GrsCmp.png}{AirSim graph comparison summary (\texttt{GrsCmp}): combined comparison view of generated graph outputs.}
+\airfig{AirStat_primaryEl.png}{Air shower statistics for an electron primary (\texttt{primaryEl}).}
+\airfig{AirStats_exampleNice_p.png}{Example ``nice'' AirStats profile for proton primary.}
+\airfig{AirStats_Zprime_pipi_beta1_10GeV.png}{AirStats with $Z'$ model, \texttt{pipi} mode, beta variant 1, 10 GeV setup.}
+\airfig{AirStats_Zprime_pipi_beta2_10GeV.png}{AirStats with $Z'$ model, \texttt{pipi} mode, beta variant 2, 10 GeV setup.}
+\airfig{AirStats_Zprime_pipi_beta.png}{AirStats with $Z'$ model in \texttt{pipi} mode (beta variant baseline).}
+\airfig{c1.png}{Canvas snapshot \texttt{c1}: ROOT canvas export used for quick checks.}
+\airfig{can.png}{Generic canvas snapshot \texttt{can}: ROOT plotting output preview.}
+\airfig{CmpXmean_primaryEl.png}{\texttt{cmpXmean} output for electron primary: mean $X_{max}$ comparison.}
+\airfig{CmpXmean_primaryProton.png}{\texttt{cmpXmean} output for proton primary: mean $X_{max}$ comparison.}
+\airfig{ConexGrProfiles_-b.png}{CONEX graph profiles generated in batch mode (\texttt{-b}).}
+\airfig{ConexGrProfiles_EPOS.png}{CONEX graph profiles for EPOS generator settings.}
+\airfig{ConexGrProfiles_EPOS_sigma.png}{CONEX EPOS graph profiles emphasizing sigma observables.}
+\airfig{ConexGrProfiles_SIBYLL.png}{CONEX graph profiles for SIBYLL generator settings.}
+\airfig{ConexHistProfiles.png}{CONEX histogram profile collection across shower energies.}
+\airfig{ConexPeakXmax.png}{CONEX peak-$X_{max}$ summary figure.}
+\airfig{GrXmean_noNP.png}{Mean $X_{max}$ graph without new physics (\texttt{noNP}).}
+\airfig{GrXmean_primaryEl.png}{Mean $X_{max}$ graph for electron-primary simulations.}
+\airfig{GrXmean_primaryProton.png}{Mean $X_{max}$ graph for proton-primary simulations.}
+\airfig{GrXmean_Zprime_ee.png}{Mean $X_{max}$ graph for $Z'$ scenario with \texttt{ee} decay mode.}
+\airfig{LOGO.PNG}{Project logo asset used in GUI footers and branding.}
+\airfig{ShowerVis_beta_Zprime_lateFun0.png}{Shower-visualization frame for beta-$Z'$ study, late-function variant 0.}
+\airfig{ShowerVis_beta_Zprime_lateFun1.png}{Shower-visualization frame for beta-$Z'$ study, late-function variant 1.}
+\airfig{ShowerVis_exampleNice_e.png}{Example ``nice'' shower-visualization output for electron primary.}
+\airfig{ShowerVis_exampleNice_p.png}{Example ``nice'' shower-visualization output for proton primary.}
+\airfig{ShowerVis_halfSTeps_p.png}{Proton shower visualization with half-step propagation mode.}
+\airfig{ShowerVis_inFe30GeV_EM1p5sigma.png}{Shower visualization for 30 GeV-in-Fe configuration, EM cut around 1.5 sigma.}
+\airfig{ShowerVis_inFe30GeV_EM2sigma.png}{Shower visualization for 30 GeV-in-Fe configuration, EM cut around 2 sigma.}
+\airfig{ShowerVis_nice_lowE_p_double.png}{Low-energy proton shower visualization with doubled/paired presentation.}
+\airfig{ShowerVis_p_random.png}{Proton shower visualization using random interaction-length sampling.}
+\airfig{ShowerVis_primaryEl.png}{Shower visualization for electron primary.}
+\airfig{ShowerVis_Zprime_pipi_beta1_10GeV.png}{$Z'$ \texttt{pipi} shower visualization, beta variant 1, 10 GeV.}
+\airfig{ShowerVis_Zprime_pipi_beta2_10GeV.png}{$Z'$ \texttt{pipi} shower visualization, beta variant 2, 10 GeV.}
+\airfig{ShowerVis_Zprime_pipi_beta.png}{$Z'$ \texttt{pipi} shower visualization, beta baseline variant.}
+\airfig{Stats_inFe30GeV_EM1p5sigma.png}{Statistics panel for 30 GeV-in-Fe configuration with EM 1.5 sigma setting.}
+\airfig{Stats_inFe30GeV_EM2sigma.png}{Statistics panel for 30 GeV-in-Fe configuration with EM 2 sigma setting.}
+
+\end{document}

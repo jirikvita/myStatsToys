@@ -232,7 +232,7 @@ def main(argv):
 
     if len(argv) < 2:
         print(f'Usage:   {argv[0]} rootdir [model=EPOS,SIBYLL] [-b] (batch mode)')
-        print(f'Example: {argv[0]} root_Inel_0.3_C_10.0_piExp_0.2 SIBYLL')
+        print(f'Example: {argv[0]} root_Inel_0.3_C_10.0_piExp_0.2 EPOS')
         return()
     
     onerootdir = argv[1]
