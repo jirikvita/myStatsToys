@@ -605,8 +605,9 @@ def splitParticle(world, part, randomizeY, halfSteps, verbose = 0):
                         Ezprime = min(part.E, sqrtShat)
                         zpart = cpart(Ezprime, part.pid, x, y, y)
                         gamma_zprime = Ezprime / tunables.MZprime
-                        if verbose:
-                            print(f'    ...parton NP: x1={x1:.4f}, x2={x2:.4f}, sqrt(sHat)={sqrtShat:.2f} GeV, E(Zprime)={Ezprime:.2f} GeV')
+                        #if verbose:
+                        print(f'    ...Zprime resonance! E={part.E:.2f}, mass: {tunables.MZprime:.0f} GeV, Ezprime={Ezprime:.2f} GeV')
+                        print(f'       ...parton NP: x1={x1:.4f}, x2={x2:.4f}, sqrt(sHat)={sqrtShat:.2f} GeV, E(Zprime)={Ezprime:.2f} GeV')
                         zprime_products, _ = twoParticleDecay(zpart, gamma_zprime, world, dy1, rnd1, dy2, rnd2, addSFy, pid0, pid1, True, verbose)
 
                     Erem = max(part.E - Ezprime, 0.)
@@ -640,8 +641,8 @@ def splitParticle(world, part, randomizeY, halfSteps, verbose = 0):
                             # care about additional particles produced in the interaction...?!?!?!
                             # add some Feynman x and compute how much energy goes to proton remnants?
                             gamma = part.E / tunables.MZprime
-                            if verbose:
-                                print(f'    new physics particle gamma: {gamma:1.3f}')
+                            #if verbose:
+                            print(f'    new physics particle gamma: {gamma:1.3f}')
                             # GOOD, we decay the Zprime right away! ;) no usage of 'x' from the random exp;-)
                             pions, xend = twoParticleDecay(part, gamma, world, dy1, rnd1, dy2, rnd2, addSFy, pid0, pid1, True, verbose)
                             part.xend = xend # terminate the parent particle

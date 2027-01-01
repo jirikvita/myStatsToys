@@ -143,7 +143,7 @@ def main() -> None:
                 variable=pairwise_correlations_var,
             ).pack(anchor="w", padx=4)
 
-    tk.Label(root, text="2026 (c) Jiří Kvita, Adam Jüttner, Vladimír Urbášek").pack(
+    tk.Label(root, text="2025--2027 (c) Jiří Kvita, Adam Jüttner, Vladimír Urbášek").pack(
         side="bottom", fill="x", padx=10, pady=(0, 5)
     )
     bottom_frame = tk.Frame(root)
