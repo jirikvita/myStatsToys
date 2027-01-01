@@ -1,15 +1,37 @@
 #!/usr/bin/python3
 
+import os
 
 from airsim import *
+
+##########################################
+def parseExtraArgs(extra_args):
+    primary = 'p'
+    tunables_args = []
+    for arg in extra_args:
+        larg = arg.lower()
+        if larg.startswith('--primary='):
+            value = arg.split('=', 1)[1].strip()
+            if value.lower() in ('p', 'proton'):
+                primary = 'p'
+            elif value.lower() in ('e', 'electron'):
+                primary = 'e'
+            elif value.lower() in ('fe', 'a56', 'iron'):
+                primary = 'A56'
+            else:
+                print(f'Unknown primary "{value}", using default proton.')
+        else:
+            tunables_args.append(arg)
+    return primary, tunables_args
 
 ##########################################
 
 def main(argv):
 
-    dirs = ['png', 'pdf']
+    base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+    dirs = ['pngs/png', 'pdfs/pdf']
     for dir in dirs:
-        os.system(f'mkdir -p {dir}')
+        os.system(f'mkdir -p {os.path.join(base_dir, dir)}')
     
     E,iteration,gBatch,doDraw = processArgs(argv)
     if E < 0:
@@ -17,9 +39,7 @@ def main(argv):
 
     # Primary particle energy!
     E0 = E*gGeV #1e14*geV
-    primaryPID = 'p'
-    #primaryPID = 'e'
-    #primaryPID = 'A56'
+    primaryPID, tunable_args = parseExtraArgs(argv[5:])
     randomizeY = True
 
     # regulates whether split energies to two daughter particles evenly after X0*ln(2) or by exp decay law:
@@ -38,8 +58,8 @@ def main(argv):
     world = cworld(debug)
     world.decayMuons = False
     world.useDarkStyle = useDarkStyle
-    if len(argv) > 5:
-        world.updateTunables(argv[5:])
+    if len(tunable_args) > 0:
+        world.updateTunables(tunable_args)
     
     print(f'+----------- Setting -----------+')
     print(f'| Primary particle : {primaryPID}')
@@ -55,7 +75,7 @@ def main(argv):
     tag, rtag, gtag, ropt = makeTags(primary, E0, iteration)
 
     tuneTag = world.Tunables.makeTag()
-    world.makeOutHistos(iteration, rtag, ropt, f'root{tuneTag}/')
+    world.makeOutHistos(iteration, rtag, ropt, os.path.join(base_dir, f'simulated/root{tuneTag}/'))
     world.PrintPars()
     
     # Simulate!

@@ -7,9 +7,10 @@ from airsim import *
 
 def simulate(argv):
 
-    dirs = ['png', 'pdf', 'root']
+    base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+    dirs = ['pngs/png', 'pdfs/pdf']
     for dir in dirs:
-        os.system(f'mkdir -p {dir}')
+        os.system(f'mkdir -p {os.path.join(base_dir, dir)}')
     
     E,iteration,gBatch,doDraw = processArgs(argv)
     if E < 0:
@@ -31,7 +32,7 @@ def simulate(argv):
     tag, rtag, gtag, ropt = makeTags(primary, E0, iteration)
 
     world.decayMuons = False
-    world.makeOutHistos(iteration, rtag, ropt)
+    world.makeOutHistos(iteration, rtag, ropt, os.path.join(base_dir, 'simulated/root/'))
     
     # Simulate!
     particles = Simulate(doDraw, primary, world, E0, randomizeY, halfSteps)

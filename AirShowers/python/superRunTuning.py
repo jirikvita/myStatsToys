@@ -23,7 +23,9 @@ for inel in inels:
                 for mlEM in maxNlengthsEMs:
                     for mlHad in maxNlengthsHads:
                         n += 1
-                        cmd = f'./runAirShowers.sh {inel} {sigma_inel} {Nch} {sigma_Nch} {mlEM} {mlHad} ' + '&'
+                        cmd = f'cd {BASE_DIR} && ./scripts/runAirShowers.sh {inel} {sigma_inel} {Nch} {sigma_Nch} {mlEM} {mlHad} ' + '&'
                         print(cmd)
                         os.system(cmd)
 print(f'Total tunable settings: {n}')
+BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+

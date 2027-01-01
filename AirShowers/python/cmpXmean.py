@@ -232,17 +232,19 @@ def main(argv):
 
     if len(argv) < 2:
         print(f'Usage:   {argv[0]} rootdir [model=EPOS,SIBYLL] [-b] (batch mode)')
-        print(f'Example: {argv[0]} root_Inel_0.3_C_10.0_piExp_0.2 EPOS')
+        print(f'Example: {argv[0]} simulated/root_Inel_0.3_C_10.0_piExp_0.2 EPOS')
         return()
     
     onerootdir = argv[1]
+    if not os.path.exists(onerootdir) and os.path.exists(os.path.join('simulated', onerootdir)):
+        onerootdir = os.path.join('simulated', onerootdir)
     rootdirs = [onerootdir]
 
     # HACK:
     # sum two standardly generated showers!
     if 'testNoNewPhysWithNewPhysArea' in onerootdir:
         print('OK, adding one more standard directory to take graphs from!')
-        rootdirs = ['root_Inel_0.45_sigmaInel_0.2_C_10_Csigma_3_mnlEM1.125_mnlHad999.0', onerootdir]
+        rootdirs = ['simulated/root_Inel_0.45_sigmaInel_0.2_C_10_Csigma_3_mnlEM1.125_mnlHad999.0', onerootdir]
     print('Will take ROOT files from:')
     print(rootdirs)
     
@@ -755,8 +757,8 @@ def main(argv):
 
     ########################
     # print
-    pngdir  = 'png_tuning/'
-    pdfdir  = 'pdf_tuning/'
+    pngdir  = 'pngs/png_tuning/'
+    pdfdir  = 'pdfs/pdf_tuning/'
 
     cpcan.Update()
     cpcan.Print(pdfdir + cpcan.GetName() + f'_{generator}{sigmaTag}.pdf')

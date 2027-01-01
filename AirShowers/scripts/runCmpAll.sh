@@ -1,5 +1,9 @@
 #!/bin/bash
 
+BASE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+SIM_DIR="$BASE_DIR/simulated"
+PY_DIR="$BASE_DIR/python"
+
 for gen in EPOS ; do
 #for gen in EPOS SIBYLL ; do
     # no Zprime:
@@ -16,7 +20,7 @@ for gen in EPOS ; do
 
 
 #DEFAULT!
-    for i in `ls | grep root_Inel | grep 999 | egrep  "Zprime|NoNewPhys" ` ; do
+    for i in `ls "$SIM_DIR" | grep root_Inel | grep 999 | egrep  "Zprime|NoNewPhys" ` ; do
 
 #    	for i in `ls | grep root_Inel | grep 999 | egrep  "Zprime" ` ; do
 #	    for i in `ls | grep root_Inel | grep 999 | egrep  "NoNewPhys" ` ; do
@@ -29,9 +33,9 @@ for gen in EPOS ; do
 	#  echo "*** nPiLogEi/$i ***"
   	#  ./cmpXmean.py nPiLogEi/$i $gen -b
       #fi
-      if [ -d $i ] ; then
+      if [ -d "$SIM_DIR/$i" ] ; then
 	  echo "*** nPiLogEi/$i ***"
-  	  ./cmpXmean.py $i $gen -b
+  	  python3 "$PY_DIR/cmpXmean.py" "$SIM_DIR/$i" "$gen" -b
       fi
   done
 done

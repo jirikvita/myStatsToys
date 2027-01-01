@@ -1,6 +1,8 @@
 #!/bin/bash
 # jk 6.9.2024, 16.7.2025
 
+BASE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+
 batch=1
 
 tunables=$*
@@ -27,7 +29,7 @@ for i in 12 12.5 13 13.5 14 14.5 15 15.5 16  ; do
 	#if [ $i -gt 100000 ] ; then
 	#    draw=0
 	#fi
-	echo "python3 ./run_airsim.py $i $j $batch $draw $* >& log_airsim_logE${i}_iter${j}${tag}.txt"
+	echo "python3 $BASE_DIR/python/run_airsim.py $i $j $batch $draw $* >& $BASE_DIR/log_airsim_logE${i}_iter${j}${tag}.txt"
     done
 done
 

@@ -10,6 +10,8 @@ from tkinter import filedialog, messagebox
 
 
 BASE_DIR = Path(__file__).resolve().parent
+PYTHON_DIR = BASE_DIR / "python"
+SCRIPTS_DIR = BASE_DIR / "scripts"
 BTN_BG = "#c8f7c5"
 EXIT_BG = "#ffb3b3"
 
@@ -49,7 +51,7 @@ def _run_command(cmd, description, status_var, log_box):
 
 
 def _run_shell_script(script_name, status_var, log_box):
-    _run_command(["bash", script_name], script_name, status_var, log_box)
+    _run_command(["bash", str(SCRIPTS_DIR / script_name)], script_name, status_var, log_box)
 
 
 def _confirm_and_run_shell_script(script_name, status_var, log_box):
@@ -61,13 +63,17 @@ def _confirm_and_run_shell_script(script_name, status_var, log_box):
 
 def _run_python_script(script_name, status_var, log_box, args=None):
     args = args or []
-    _run_command([sys.executable, script_name, *args], f"{script_name} {' '.join(args)}".strip(), status_var, log_box)
+    _run_command([sys.executable, str(PYTHON_DIR / script_name), *args], f"{script_name} {' '.join(args)}".strip(), status_var, log_box)
+
+def _run_root_python_script(script_name, status_var, log_box, args=None):
+    args = args or []
+    _run_command([sys.executable, str(BASE_DIR / script_name), *args], f"{script_name} {' '.join(args)}".strip(), status_var, log_box)
 
 
 def _run_cmpxmean(status_var, generator_var, log_box):
     selected_dir = filedialog.askdirectory(
-        title="Select AirShowers root_* directory for cmpXmean.py",
-        initialdir=str(BASE_DIR),
+        title="Select AirShowers simulated/root_* directory for cmpXmean.py",
+        initialdir=str(BASE_DIR / "simulated"),
         mustexist=True,
     )
     if not selected_dir:
@@ -77,7 +83,9 @@ def _run_cmpxmean(status_var, generator_var, log_box):
 
 
 def _make_logo(footer_frame):
-    logo_path = BASE_DIR / "LOGO.PNG"
+    logo_path = BASE_DIR / "pngs" / "LOGO.PNG"
+    if not logo_path.exists():
+        logo_path = BASE_DIR / "LOGO.PNG"
     if not logo_path.exists():
         return None
 
@@ -108,15 +116,21 @@ def main():
     controls.pack(fill="both", expand=True)
 
     buttons = [
-        ("Run GetAll.sh", lambda: _confirm_and_run_shell_script("./GetAll.sh", status_var, log_box)),
-        ("Run runCmpAll.sh", lambda: _confirm_and_run_shell_script("./runCmpAll.sh", status_var, log_box)),
+        ("Run GetAll.sh", lambda: _confirm_and_run_shell_script("GetAll.sh", status_var, log_box)),
+        ("Run runCmpAll.sh", lambda: _confirm_and_run_shell_script("runCmpAll.sh", status_var, log_box)),
         ("Run drawCmpGraphs.py", lambda: _run_python_script("drawCmpGraphs.py", status_var, log_box)),
         ("Run quickPlotStdVsXmaxCmp.py", lambda: _run_python_script("quickPlotStdVsXmaxCmp.py", status_var, log_box)),
-        ("Run gui.py", lambda: _run_python_script("gui.py", status_var, log_box)),
+        ("Run gui.py", lambda: _run_root_python_script("gui.py", status_var, log_box)),
     ]
 
-    for text, action in buttons:
-        tk.Button(controls, text=text, command=action, width=48, pady=5, bg=BTN_BG).pack(anchor="w", pady=4)
+    button_grid = tk.Frame(controls)
+    button_grid.pack(anchor="w")
+    for idx, (text, action) in enumerate(buttons):
+        row = idx // 2
+        col = idx % 2
+        tk.Button(button_grid, text=text, command=action, width=24, pady=5, bg=BTN_BG).grid(
+            row=row, column=col, padx=(0, 8), pady=4, sticky="w"
+        )
 
     cmp_frame = tk.Frame(controls, pady=8)
     cmp_frame.pack(anchor="w", fill="x")
@@ -130,7 +144,9 @@ def main():
         bg=BTN_BG,
     ).pack(side="left", padx=8)
 
-    tk.Button(controls, text="Exit", command=root.destroy, width=48, pady=5, bg=EXIT_BG).pack(anchor="w", pady=(12, 0))
+    tk.Button(button_grid, text="Exit", command=root.destroy, width=24, pady=5, bg=EXIT_BG).grid(
+        row=(len(buttons) // 2) + (len(buttons) % 2), column=0, padx=(0, 8), pady=(12, 0), sticky="w"
+    )
 
     log_frame = tk.Frame(root, padx=14, pady=8)
     log_frame.pack(fill="both", expand=True)
@@ -147,7 +163,7 @@ def main():
         logo_label.image = logo_image
         logo_label.pack()
 
-    tk.Label(footer, text="(c) Jiri Kvita 2025--2026").pack(pady=(6, 0))
+    tk.Label(footer, text="(c) Jiri Kvita 2025--2027").pack(pady=(6, 0))
 
     root.mainloop()
 

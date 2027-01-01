@@ -7,9 +7,14 @@ import ROOT
 from math import pow, log10, pow, sqrt
 
 import os, sys
+from pathlib import Path
 
 from utils import *
 from consts import *
+
+CFG_GRS_DIR = Path(__file__).resolve().parents[1] / "cfg_grs"
+if str(CFG_GRS_DIR) not in sys.path:
+    sys.path.insert(0, str(CFG_GRS_DIR))
 
 #from grsNames_tuning import *
 
@@ -249,8 +254,8 @@ def main(argv):
     line1.Draw()
     
     stuff.append([rh2, ratios])
-    pngdir = 'png_graphs/'
-    pdfdir = 'pdf_graphs/'
+    pngdir = 'pngs/png_graphs/'
+    pdfdir = 'pdfs/pdf_graphs/'
     os.system(f'mkdir -p {pngdir} {pdfdir}')
     can.Print(pngdir + can.GetName() + f'_{generator}{dtag}{xtag}.png')
     can.Print(pdfdir + can.GetName() + f'_{generator}{dtag}{xtag}.pdf')

@@ -23,7 +23,7 @@
 \newcommand{\airfig}[2]{
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.86\textwidth]{../#1}
+  \includegraphics[width=0.86\textwidth]{../pngs/#1}
   \caption{#2}
 \end{figure}
 }
@@ -32,14 +32,14 @@
 \maketitle
 
 \section{Scope}
-This document summarizes the simulation model implemented in \texttt{airsim.py}, the physics/tuning constants defined in \texttt{consts.py}, the main classes and their responsibilities, and the memory-economy design of the particle representation.
+This document summarizes the simulation model implemented in \texttt{python/airsim.py}, the physics/tuning constants defined in \texttt{python/consts.py}, the main classes and their responsibilities, and the memory-economy design of the particle representation.
 
-\section{Interaction model in \texttt{airsim.py}}
+\section{Interaction model in \texttt{python/airsim.py}}
 \subsection{High-level flow}
 The event loop follows this structure:
 \begin{enumerate}
   \item \textbf{Initialization}: a world (\texttt{cworld}) is created with geometry/range settings and tunables from \texttt{consts.tunables}.
-  \item \textbf{Primary setup}: \texttt{run\_airsim.py} creates a primary particle (\texttt{cpart}) and tags output files.
+  \item \textbf{Primary setup}: \texttt{python/run\_airsim.py} creates a primary particle (\texttt{cpart}) and tags output files.
   \item \textbf{Simulation loop}: \texttt{Simulate(...)} repeatedly calls \texttt{PerformInteractionStep(...)} until no active particles remain (or max-step guard is reached).
   \item \textbf{Branching/interaction}: each particle is processed by \texttt{splitParticle(...)} according to PID and energy thresholds.
   \item \textbf{Bookkeeping + plots}: particle counts, shower profile histogram (\texttt{h1Nx}), and optional drawing canvases are produced.
@@ -52,7 +52,21 @@ The event loop follows this structure:
   \item \textbf{Pions below hadronic threshold}: if \texttt{pi/Pi} and $E < E_{c,\pi}$ they decay via \texttt{twoParticleDecay} using decay lengths based on $\gamma c\tau$.
   \item \textbf{Hadronic interactions}: for \texttt{pi/Pi/p} with $E \ge E_{c,\pi}$, hadrons are produced with multiplicity controlled by tunables (\texttt{PionsConst}, \texttt{sigmaPionConst}) and inelasticity sampled around \texttt{Inelasticity}.
   \item \textbf{Optional new physics}: if \texttt{doNewPhysics=True}, resonance production around $M_{Z'}$ can be injected with probability \texttt{MZprimeHadXsectFraction}, followed by selected decay mode (\texttt{pipi/mumu/ee}).
+  \item \textbf{Parton-fraction mode for new physics}: with \texttt{usePartonFractions=True}, two gluon-like momentum fractions $x_1,x_2\in[0,1]$ are sampled and the hard-scatter scale is evaluated from $\sqrt{\hat{s}}=\sqrt{S x_1 x_2}$ with $S$ the hadron-level Mandelstam invariant for projectile-on-rest-proton collision. If $\sqrt{\hat{s}} \ge M_{Z'}$, the configured $Z'$ decay is generated and the remaining projectile energy is used for leading-hadron and pion production.
 \end{itemize}
+
+\subsection{Gluon-fraction ansatz used by \texttt{usePartonFractions}}
+The implementation samples each parton fraction with
+\[
+f(x) = \frac{x^{a-1}(1-x)^{b-1}}{B(a,b)}, \qquad a=0.35,\; b=5.0,\; x\in(0,1),
+\]
+i.e. a Beta distribution chosen to encode a low-$x$ enhancement and high-$x$ suppression.
+This follows the standard PDF-shape motif used in global fits, where input parametrizations contain factors of the form $x^\delta(1-x)^\eta$.
+
+\airfig{gluon_parton_pdf.png}{Probability density used for each sampled parton momentum fraction in \texttt{sampleGluonPartonFraction()} (\texttt{Beta(0.35, 5.0)}).}
+
+\noindent\textbf{Source quoted for the shape motif:}
+A. D. Martin, W. J. Stirling, R. S. Thorne, and G. Watt, \emph{Parton distributions for the LHC}, Eur. Phys. J. C63 (2009) 189--285, arXiv:\href{https://arxiv.org/abs/0901.0002}{0901.0002}. The fit ansatz uses $x^\delta(1-x)^\eta$ factors (with polynomial extensions), which is the form mirrored here in simplified Beta-distribution form.
 
 \subsection{Interaction lengths and stochasticity}
 \begin{itemize}
@@ -66,7 +80,7 @@ The event loop follows this structure:
 \end{itemize}
 
 \section{Classes and data model}
-\subsection{\texttt{cworld} (\texttt{airsim.py})}
+\subsection{\texttt{cworld} (\texttt{python/airsim.py})}
 Container for global run state:
 \begin{itemize}
   \item drawing/frame settings (\texttt{x1/x2, y1/y2, SFy, deltaY}),
@@ -81,7 +95,7 @@ It also owns methods for:
   \item world/canvas drawing.
 \end{itemize}
 
-\subsection{\texttt{cpart} (\texttt{airsim.py})}
+\subsection{\texttt{cpart} (\texttt{python/airsim.py})}
 \texttt{cpart} is a lightweight dataclass for each particle:
 \begin{center}
 \texttt{E, pid, x, y, yend, xend}
@@ -91,13 +105,13 @@ with \texttt{@dataclass(slots=True)}.
 \subsection{Memory economy of \texttt{cpart}}
 The implementation explicitly uses \texttt{slots=True} to reduce per-instance overhead for large showers (many particles). This avoids a dynamic \texttt{\_\_dict\_\_} on every particle object and keeps memory footprint lower and more predictable while iterating over very large particle lists.
 
-\subsection{New-physics configuration classes (\texttt{consts.py})}
+\subsection{New-physics configuration classes (\texttt{python/consts.py})}
 \begin{itemize}
   \item \texttt{decayModes} enum: \texttt{kPiPi}, \texttt{kMuMu}, \texttt{kee}.
   \item \texttt{tunables}: central steering object for hadronic and new-physics parameters, including output-tag generation via \texttt{makeTag()}.
 \end{itemize}
 
-\section{Constants in \texttt{consts.py}}
+\section{Constants in \texttt{python/consts.py}}
 \subsection{Units and global constants}
 \begin{longtable}{>{\ttfamily}p{0.29\textwidth}p{0.66\textwidth}}
 \toprule
@@ -149,14 +163,15 @@ The \texttt{tunables.makeTag()} fields map to output directory name components:
   \item \texttt{PionsConst}, \texttt{sigmaPionConst},
   \item \texttt{maxNlengthsEM}, \texttt{maxNlengthsHad},
   \item optional suffixes for new physics: \texttt{MZprime}, \texttt{GammaZprime}, decay mode, and hadronic cross-section fraction.
+  \item optional \texttt{partonFracs} suffix when \texttt{usePartonFractions=True}.
 \end{itemize}
 
 \subsection{Local vs production setting for \texttt{maxNlengthsHad}}
 In this local setup, \texttt{maxNlengthsHad} is intentionally kept at \texttt{99.0} to reduce the chance that local test outputs overwrite production ROOT files.
-For production runs, this value should be changed manually to \texttt{999.0} in \texttt{consts.py} (marked by the in-code comment \texttt{PRODUCTION: 999!}).
+For production runs, this value should be changed manually to \texttt{999.0} in \texttt{python/consts.py} (marked by the in-code comment \texttt{PRODUCTION: 999!}).
 
-\section{Top-level PNG gallery (main package directory)}
-The following figures are all PNG assets located directly in the main \texttt{AirShowers/} package directory.
+\section{PNG gallery}
+The following figures are PNG assets stored under \texttt{AirShowers/pngs/}.
 
 \airfig{AirSim_GrsCmp.png}{AirSim graph comparison summary (\texttt{GrsCmp}): combined comparison view of generated graph outputs.}
 \airfig{AirStat_primaryEl.png}{Air shower statistics for an electron primary (\texttt{primaryEl}).}

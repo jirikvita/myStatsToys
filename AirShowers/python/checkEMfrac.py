@@ -140,7 +140,7 @@ def main(argv):
 
     if len(argv) < 2:
         print(f'Usage:   {argv[0]} rootdir [-b] (batch mode)')
-        print(f'Example: {argv[0]} root_Inel_0.3_C_10.0_piExp_0.2')
+        print(f'Example: {argv[0]} simulated/root_Inel_0.3_C_10.0_piExp_0.2')
         return()
     
     rootdir = argv[1]
@@ -280,8 +280,8 @@ def main(argv):
 
     ########################
     # print
-    pngdir  = 'png_tuning/'
-    pdfdir  = 'pdf_tuning/'
+    pngdir  = 'pngs/png_tuning/'
+    pdfdir  = 'pdfs/pdf_tuning/'
 
 
     

@@ -19,11 +19,9 @@ def main(argv):
     #  foo = sys.argv[1]
 
 
-    pngdir = 'png_Xmax/'
-    pdfdir = 'pdf_Xmax/'
+    pngdir = 'pngs/png_Xmax/'
+    pdfdir = 'pdfs/pdf_Xmax/'
     os.system(f'mkdir -p {pngdir} {pdfdir}')
-
-    ROOT.gStyle.SetPadLeftMargin(0.15)
 
     ### https://www.tutorialspoint.com/python/python_command_line_arguments.htm
     ### https://pymotw.com/2/getopt/
@@ -48,18 +46,23 @@ def main(argv):
     #cans.append(can2d)
 
 
+    mode = 'ee'
+    textag = mode
+
+    #mode = 'pipi'
+    #textag = '#pi#pi'
+    
     gdir = 'graphs/'
-    filenames = [
-        ['graphs_EPOS_Inel_0.45_sigmaInel_0.2_C_10_Csigma_3_mnlEM1.125_mnlHad999.0.root', 'h2_XmaxMaxBinVsXmaxConex_']
-    ]
+    filenames = [ [f'graphs_EPOS_Inel_0.45_sigmaInel_0.2_C_10_Csigma_3_mnlEM1.125_mnlHad999.0_Zprime_100.0_Gamma_10.0_mode_{mode}_xsectFrac_1.00.root', 'hist2D_StdDevVsXmax_conex_'],
+                  [f'graphs_EPOS_Inel_0.45_sigmaInel_0.2_C_10_Csigma_3_mnlEM1.125_mnlHad999.0_Zprime_100.0_Gamma_10.0_mode_{mode}_xsectFrac_1.00.root', 'hist2D_StdDevVsXmax_'],
+                  [f'graphs_EPOS_Inel_0.45_sigmaInel_0.2_C_10_Csigma_3_mnlEM1.125_mnlHad999.0.root', 'hist2D_StdDevVsXmax_']
+                 ]
 
     rfiles = []
-    Es = ['12',
+    Es = ['12.5',
+          '12.75',
           '13',
-          '14.5',
-          #'15',
-          '16',
-          ]
+          '13.25']
     
     #w = len(Es)*480
     #h = len(filenames)*480
@@ -87,15 +90,15 @@ def main(argv):
     txts = []
     H1s = []
     for i,hs2 in enumerate(H2s):
-        cn = f'ConexXmaxCmp{i}'
-        w = 2*600
+        cn = f'ShowersStdDevVsXmaxCmp{i}'
+        w = 2*650
         h = 2*500
         can2d = ROOT.TCanvas(cn, cn, 0, 0, w, h)
         #can2d.Divide(len(Es), len(filenames))
         can2d.Divide(2,2)
         cans.append(can2d)
         ican = 1
-        
+
         h1s = []
         for j,h2 in enumerate(hs2):
             can2d.cd(ican)
@@ -103,20 +106,27 @@ def main(argv):
             makeWhiteAxes(h2)
             h2.Draw('colz')
             logE = Es[j]
-            rho = h2.GetCorrelationFactor()
-            txt = ROOT.TLatex(0.21, 0.82, 'log_{10}' + f'E/eV={logE}, ' + '#rho=' + f'{rho:1.2f}')
+            txt = ROOT.TLatex(0.14, 0.14, 'log_{10}' + f'E/eV={logE}, showers: {h2.GetEntries()/1000:1.0f}k')
             txt.SetTextColor(ROOT.kWhite)
             txt.SetNDC()
             txt.Draw()
             txts.append(txt)
-
-            
-            h1 = h2.ProfileX()
+            h1 = h2.ProjectionX()
             h1.SetName('proj_{logE}_{i}_{j}')
-            h1.GetXaxis().SetTitle(h2.GetXaxis().GetTitle())
-            h1.GetYaxis().SetTitle(h2.GetYaxis().GetTitle())
             h1s.append(h1)
+
             print(filenames[i])
+            sampletag = 'Private sim.'
+            if f'Zprime_100.0_Gamma_10.0_mode_{mode}' in filenames[i][0] and not 'conex' in filenames[i][1]:
+                sampletag += f' incl. X#rightarrow {textag}' + ', m_{X}=100 GeV, #Gamma_{X}=10 GeV'
+            if 'conex' in filenames[i][1]:
+                sampletag = 'Conex'
+            txt2 = ROOT.TLatex(0.14, 0.84, sampletag)
+            txt2.SetTextColor(ROOT.kWhite)
+            txt2.SetNDC()
+            txt2.SetTextSize(0.042)
+            txt2.Draw()
+            txts.append(txt2)
             ican += 1
         H1s.append(h1s)
 
@@ -137,36 +147,23 @@ def main(argv):
         #ican += 1
         #can1d.cd(ican)
         
-        opt = 'e1 x0'
-        sameopt = ''
-        leg = ROOT.TLegend(0.22, 0.55, 0.5, 0.87)
+        opt = 'Chist'
+        leg = ROOT.TLegend(0.55, 0.55, 0.82, 0.82)
         leg.SetTextColor(ROOT.kWhite)
         legs.append(leg)
         for j,h1 in enumerate(hs1):
             h1.SetStats(0)
             makeWhiteAxes(h1)
+            h1.SetLineColor(ROOT.kAzure+10)
+            h1.SetLineWidth(2)
             h1.SetLineColor(cols[j])
-            h1.SetLineWidth(1)
-            h1.SetMarkerColor(h1.GetLineColor())
-            h1.SetMarkerSize(0.7)
-            h1.SetMarkerStyle(4)
-            #h1.Scale(1./h1.Integral(0, h1.GetXaxis().GetNbins()+1))
-            h1.Draw(opt + sameopt)
-
-            if j == 0:
-                line = ROOT.TLine(0., 0., h1.GetXaxis().GetXmax(), h1.GetXaxis().GetXmax() )
-                line.SetLineColor(ROOT.kRed)
-                line.SetLineStyle(1)
-                line.SetLineWidth(1)
-                line.Draw()
-                stuff.append(line)
-                h1.Draw(opt + 'same')
-
-            
-            sameopt = 'same'
-            #ROOT.gPad.SetGridx(1) ROOT.gPad.SetGridy(1)
-            #h1.GetXaxis().SetRangeUser(200,700) h1.SetMaximum(1.35 *
-            #h1.GetMaximum())
+            h1.Scale(1./h1.Integral(0, h1.GetXaxis().GetNbins()+1))
+            h1.Draw(opt)
+            opt = 'Chist same'
+            #ROOT.gPad.SetGridx(1)
+            #ROOT.gPad.SetGridy(1)
+            h1.GetXaxis().SetRangeUser(200,700)
+            h1.SetMaximum(1.35 * h1.GetMaximum())
             logE = Es[j]
             leg.AddEntry(h1, 'log_{10}' + f'E/eV={logE}', 'L')
             #txt = ROOT.TLatex(0.5, 0.79, 'log_{10}' + f'E/eV={logE}')
@@ -176,18 +173,29 @@ def main(argv):
             #txts.append(txt)
 
             print(filenames[i])
+            sampletag = 'Private sim.'
+            if f'Zprime_100.0_Gamma_10.0_mode_{mode}' in filenames[i][0] and not 'conex' in filenames[i][1]:
+                sampletag += f' incl. X#rightarrow {textag}' + ', m_{X}=100 GeV, #Gamma_{X}=10 GeV'
+            if 'conex' in filenames[i][1]:
+                sampletag = 'Conex'
+                
+            txt2 = ROOT.TLatex(0.14, 0.84, sampletag)
+            txt2.SetTextColor(ROOT.kWhite)
+            txt2.SetNDC()
+            txt2.SetTextSize(0.035)
+            txt2.Draw()
+            txts.append(txt2)
         leg.Draw()
-        ROOT.gPad.SetGridx(1)
-        ROOT.gPad.SetGridy(1)    
-        line.Draw()
+            
+    
     can1d.Update()
     
     
     # Store and print
     stuff.append([H2s,rfiles])
     for can in cans:
-    	can.Print(pngdir + can.GetName() + '.png')
-    	can.Print(pdfdir + can.GetName() + '.pdf')
+    	can.Print(pngdir + can.GetName() + f'_{mode}.png')
+    	can.Print(pdfdir + can.GetName() + f'_{mode}.pdf')
     ROOT.gPad.Update()
 
     ROOT.gApplication.Run()

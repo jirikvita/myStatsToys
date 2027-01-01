@@ -121,6 +121,7 @@ class tunables:
         
         # new physics
         self.doNewPhysics = False
+        self.usePartonFractions = False
         self.MZprimeHadXsectFraction = 1.
         self.MZprime = 100*gGeV
         self.GammaZprime = 0.1*self.MZprime
@@ -138,6 +139,8 @@ class tunables:
         tag = f'_Inel_{self.Inelasticity}_sigmaInel_{self.sigmaInelasticity}_C_{self.PionsConst}_Csigma_{self.sigmaPionConst}_mnlEM{self.maxNlengthsEM}_mnlHad{self.maxNlengthsHad}' #_piExp_{self.PionsExp}'
         if self.doNewPhysics:
             tag += f'_Zprime_{self.MZprime}_Gamma_{self.GammaZprime}_mode_{decays[self.decayMode]}_xsectFrac_{self.MZprimeHadXsectFraction:1.2f}'
+            if self.usePartonFractions:
+                tag += '_partonFracs'
         return tag
     
     def Print(self):
@@ -149,6 +152,7 @@ class tunables:
         print(f'maxNlengthsHad    : {self.maxNlengthsHad}')
         print(f'doNewPhysics      : {self.doNewPhysics}')
         if self.doNewPhysics:
+            print(f'usePartonFractions      : {self.usePartonFractions}')
             print(f'MZprimeHadXsectFraction : {self.MZprimeHadXsectFraction}')
             print(f'MZprime                 : {self.MZprime} GeV')
             print(f'GammaZprime             : {self.GammaZprime} GeV')

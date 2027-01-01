@@ -125,7 +125,7 @@ class cworld():
         return self.can, self.h2
 
     ##########################################
-    def makeOutHistos(self, iteration, rtag, ropt, rootdir = 'root/'):
+    def makeOutHistos(self, iteration, rtag, ropt, rootdir = 'simulated/root/'):
         hname = f'h1Nx_{iteration}'
         htitle = ';x[g/cm^{2}];N'
         # THIS COULD BE INCREASED FOR BETTER XMAX GRANULARITY...
@@ -171,6 +171,10 @@ class cworld():
         self.h1s["doNewPhys"] = ROOT.TH1D(hname, htitle, 2, -0.5, 1.5)
         hname, htitle = f'logEforNewPhys_{iteration}', ';logE for new physics'
         self.h1s["logEforNewPhys"] = ROOT.TH1D(hname, htitle, 1600, 0, 20)
+        hname, htitle = f'partonFractions_{iteration}', ';x_{1,2};N'
+        self.h1s["partonFractions"] = ROOT.TH1D(hname, htitle, 200, 0., 1.)
+        hname, htitle = f'partonsFracProd_{iteration}', ';#sqrt{x_{1}x_{2}};N'
+        self.h1s["partonsFracProd"] = ROOT.TH1D(hname, htitle, 200, 0., 1.)
 
         ROOT.gDirectory.cd('../')
 
@@ -197,6 +201,32 @@ def checkResonantEnergy(E, world):
     return E > Ethr0 and E < Ethr1
 
 ##########################################                    
+def sampleGluonPartonFraction():
+    # Typical low-x-enhanced gluon-like shape in [0,1].
+    return random.betavariate(0.35, 5.0)
+
+##########################################
+def getZprimeDecayProducts(tunables):
+    if tunables.decayMode == decayModes.kPiPi:
+        return 'Pi', 'Pi'
+    if tunables.decayMode == decayModes.kMuMu:
+        return 'mu', 'mu'
+    return 'e', 'e'
+
+##########################################
+def sampleHadronicInteractionX(part, length, world, halfSteps, tunables):
+    if halfSteps:
+        return part.x + length*log(2)
+    max_had_dx = tunables.maxNlengthsHad*length
+    dx = 10*max_had_dx
+    while dx > max_had_dx:
+        dx = exponential(length)
+    x = part.x + dx
+    if x > world.x2:
+        x = world.x2
+    return x
+
+##########################################
 
 def DrawParticle(part, world, halfSteps, verbose = 0):
     if verbose:
@@ -553,50 +583,76 @@ def splitParticle(world, part, randomizeY, halfSteps, verbose = 0):
             #pions = []
             #newps = []
             if tunables.doNewPhysics:
-                Ethr = pow(tunables.MZprime, 2) / (2.*gmass['p'])
-                #if world.debug > 0
-                #print(f'Zprime resonance? E = {part.E:10.0f} GeV = 10^{log10(part.E)+9:.2f} eV, mass: {world.Tunables.MZprime} GeV, Ethr = {Ethr:.0f} GeV = 10^{log10(Ethr)+9:1.2f} eV')
-                if checkResonantEnergy(part.E, world):
-                    reallydoNewPhysics = random.random() < tunables.MZprimeHadXsectFraction
+                if tunables.usePartonFractions:
+                    x = sampleHadronicInteractionX(part, length, world, halfSteps, tunables)
+                    x1 = sampleGluonPartonFraction()
+                    x2 = sampleGluonPartonFraction()
+                    world.h1s["partonFractions"].Fill(x1)
+                    world.h1s["partonFractions"].Fill(x2)
+                    world.h1s["partonsFracProd"].Fill(sqrt(x1*x2))
+                    projectile_mass = gmass[part.pid]
+                    target_mass = gmass['p']
+                    S = pow(projectile_mass, 2) + pow(target_mass, 2) + 2.*part.E*target_mass
+                    shat = S*x1*x2
+                    sqrtShat = sqrt(shat) if shat > 0 else 0.
+                    reallydoNewPhysics = sqrtShat >= tunables.MZprime and random.random() < tunables.MZprimeHadXsectFraction
                     world.h1s["doNewPhys"].Fill(1*reallydoNewPhysics)
                     world.h1s["logEforNewPhys"].Fill(log10(part.E) + 9)
-                    #print(f'  ...realy do new physics? {reallydoNewPhysics}')
+                    zprime_products = []
+                    Ezprime = 0.
                     if reallydoNewPhysics:
-                        pid0, pid1 = -1, -1
-                        if tunables.decayMode == decayModes.kPiPi:
-                            pid0, pid1 = 'Pi', 'Pi'
-                        elif tunables.decayMode == decayModes.kMuMu:
-                            pid0, pid1 = 'mu', 'mu'
-                        elif tunables.decayMode == decayModes.kee:
-                            pid0, pid1 = 'e', 'e'
-                        print(f'    ...Zprime resonance! E={part.E:.2f}, mass: {tunables.MZprime:.0f} GeV, Ethr={Ethr:.2f} GeV')
-                        # recompute gamma factor
-                        # care about additional particles produced in the interaction...?!?!?!
-                        # add some Feynman x and compute how much energy goes to proton remnants?
-                        gamma = part.E / tunables.MZprime
+                        pid0, pid1 = getZprimeDecayProducts(tunables)
+                        Ezprime = min(part.E, sqrtShat)
+                        zpart = cpart(Ezprime, part.pid, x, y, y)
+                        gamma_zprime = Ezprime / tunables.MZprime
                         if verbose:
-                            print(f'    new physics particle gamma: {gamma:1.3f}')
-                        # GOOD, we decay the Zprime right away! ;) no usage of 'x' from the random exp;-)
-                        pions, xend = twoParticleDecay(part, gamma, world, dy1, rnd1, dy2, rnd2, addSFy, pid0, pid1, True, verbose)
-                        part.xend = xend # terminate the parent particle
-                        return pions
+                            print(f'    ...parton NP: x1={x1:.4f}, x2={x2:.4f}, sqrt(sHat)={sqrtShat:.2f} GeV, E(Zprime)={Ezprime:.2f} GeV')
+                        zprime_products, _ = twoParticleDecay(zpart, gamma_zprime, world, dy1, rnd1, dy2, rnd2, addSFy, pid0, pid1, True, verbose)
+
+                    Erem = max(part.E - Ezprime, 0.)
+                    if Erem <= gEpsilon:
+                        part.xend = x
+                        return zprime_products
+
+                    inelasticity = -1
+                    while inelasticity > 1 or inelasticity < 0:
+                        inelasticity = random.gauss(tunables.Inelasticity, tunables.sigmaInelasticity)
+                    pions = genHadrons(part.pid, inelasticity*Erem, gamma, length, x, y, world)
+                    proton = cpart(Erem*(1. - inelasticity), 'p', x, y, y)
+                    newps = [proton]
+                    newps.extend(pions)
+                    newps.extend(zprime_products)
+                    part.xend = x
+                    return newps
+                else:
+                    Ethr = pow(tunables.MZprime, 2) / (2.*gmass['p'])
+                    #if world.debug > 0
+                    #print(f'Zprime resonance? E = {part.E:10.0f} GeV = 10^{log10(part.E)+9:.2f} eV, mass: {world.Tunables.MZprime} GeV, Ethr = {Ethr:.0f} GeV = 10^{log10(Ethr)+9:1.2f} eV')
+                    if checkResonantEnergy(part.E, world):
+                        reallydoNewPhysics = random.random() < tunables.MZprimeHadXsectFraction
+                        world.h1s["doNewPhys"].Fill(1*reallydoNewPhysics)
+                        world.h1s["logEforNewPhys"].Fill(log10(part.E) + 9)
+                        #print(f'  ...realy do new physics? {reallydoNewPhysics}')
+                        if reallydoNewPhysics:
+                            pid0, pid1 = getZprimeDecayProducts(tunables)
+                            print(f'    ...Zprime resonance! E={part.E:.2f}, mass: {tunables.MZprime:.0f} GeV, Ethr={Ethr:.2f} GeV')
+                            # recompute gamma factor
+                            # care about additional particles produced in the interaction...?!?!?!
+                            # add some Feynman x and compute how much energy goes to proton remnants?
+                            gamma = part.E / tunables.MZprime
+                            if verbose:
+                                print(f'    new physics particle gamma: {gamma:1.3f}')
+                            # GOOD, we decay the Zprime right away! ;) no usage of 'x' from the random exp;-)
+                            pions, xend = twoParticleDecay(part, gamma, world, dy1, rnd1, dy2, rnd2, addSFy, pid0, pid1, True, verbose)
+                            part.xend = xend # terminate the parent particle
+                            return pions
                     
             #xi = 1/3.
             #chi = 0.
-            if halfSteps:
-                x = part.x + length*log(2)
-            else:
-                max_had_dx = tunables.maxNlengthsHad*length
-                dx = 10*max_had_dx
-                while dx > max_had_dx:
-                    dx = exponential(length)
-                #xi = exp(-dx / length)
-                x = part.x + dx
-                if x > world.x2:
-                    x = world.x2
-                #chi = 2.
-                #while 1 - xi - chi < 0.:
-                #    chi = random.random()
+            x = sampleHadronicInteractionX(part, length, world, halfSteps, tunables)
+            #chi = 2.
+            #while 1 - xi - chi < 0.:
+            #    chi = random.random()
             #if verbose:
             #    print('  ...performing pion production!')
             
@@ -874,8 +930,8 @@ def doAllDrawing(world, primary, E0, particles, halfSteps, tag, gtag, h1Nx, part
         statcan.Update()
 
         print('Printing to png and pdf...')
-        pngdir = 'png/'
-        pdfdir = 'pdf/'
+        pngdir = 'pngs/png/'
+        pdfdir = 'pdfs/pdf/'
 
         #can.Print(pdfdir + can.GetName() + gtag + '.pdf')
         can.Print(pngdir + can.GetName() + gtag + '.png')

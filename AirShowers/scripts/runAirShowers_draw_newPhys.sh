@@ -1,6 +1,8 @@
 #!/bin/bash
 # jk 6.9.2024
 
+BASE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+
 batch=1
 #for i in 100 1000 10000 100000 1000000 ; do
 #for i in 200000 ; do
@@ -13,7 +15,7 @@ batch=1
 	#if [ $i -gt 100000 ] ; then
 	#    draw=0
 	#fi
-	./run_airsim.py $i $j $batch $draw
+	python3 "$BASE_DIR/python/run_airsim.py" "$i" "$j" "$batch" "$draw"
     done
 done
 

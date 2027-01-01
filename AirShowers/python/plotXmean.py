@@ -53,7 +53,7 @@ def main(argv):
 
     Means = []
     for E in Es:
-        fname = f'root_Inel_0.45_C_10.0_piExp_0.2_II/histos_p_E{E}GeV_tmp.root'
+        fname = f'simulated/root_Inel_0.45_C_10.0_piExp_0.2_II/histos_p_E{E}GeV_tmp.root'
         infile = None
         try:
             infile = ROOT.TFile(fname, 'read')
@@ -180,8 +180,8 @@ def main(argv):
     ########################
     # print
 
-    pngdir  = 'png/'
-    pdfdir  = 'pdf/'
+    pngdir  = 'pngs/png/'
+    pdfdir  = 'pdfs/pdf/'
     
     can.Print(pngdir + can.GetName() + '.png')
     can.Print(pdfdir + can.GetName() + '.pdf')
