@@ -195,10 +195,14 @@ class cpart:
     xend: Optional[float] = None
         
 ##########################################
-def checkResonantEnergy(E, world):
-    Ethr0 = pow(world.Tunables.MZprime - world.Tunables.GammaZprime, 2) / (2.*gmass['p'])
-    Ethr1 = pow(world.Tunables.MZprime + world.Tunables.GammaZprime, 2) / (2.*gmass['p'])
-    return E > Ethr0 and E < Ethr1
+def checkResonantEnergy(E, world, useSqrtS=False):
+    if useSqrtS:
+        E0 = world.Tunables.MZprime - world.Tunables.GammaZprime
+        E1 = world.Tunables.MZprime + world.Tunables.GammaZprime
+    else:
+        E0 = pow(world.Tunables.MZprime - world.Tunables.GammaZprime, 2) / (2.*gmass['p'])
+        E1 = pow(world.Tunables.MZprime + world.Tunables.GammaZprime, 2) / (2.*gmass['p'])
+    return E > E0 and E < E1
 
 ##########################################                    
 def sampleGluonPartonFraction():
@@ -595,9 +599,11 @@ def splitParticle(world, part, randomizeY, halfSteps, verbose = 0):
                     S = pow(projectile_mass, 2) + pow(target_mass, 2) + 2.*part.E*target_mass
                     shat = S*x1*x2
                     sqrtShat = sqrt(shat) if shat > 0 else 0.
-                    reallydoNewPhysics = sqrtShat >= tunables.MZprime and random.random() < tunables.MZprimeHadXsectFraction
-                    world.h1s["doNewPhys"].Fill(1*reallydoNewPhysics)
-                    world.h1s["logEforNewPhys"].Fill(log10(part.E) + 9)
+                    checkReso = checkResonantEnergy(sqrtShat, world, True)
+                    reallydoNewPhysics = checkReso and random.random() < tunables.MZprimeHadXsectFraction
+                    if checkReso:
+                        world.h1s["doNewPhys"].Fill(1*reallydoNewPhysics)
+                        world.h1s["logEforNewPhys"].Fill(log10(part.E) + 9)
                     zprime_products = []
                     Ezprime = 0.
                     if reallydoNewPhysics:
@@ -609,7 +615,7 @@ def splitParticle(world, part, randomizeY, halfSteps, verbose = 0):
                         print(f'    ...Zprime resonance! E={part.E:.2f}, mass: {tunables.MZprime:.0f} GeV, Ezprime={Ezprime:.2f} GeV')
                         print(f'       ...parton NP: x1={x1:.4f}, x2={x2:.4f}, sqrt(sHat)={sqrtShat:.2f} GeV, E(Zprime)={Ezprime:.2f} GeV')
                         zprime_products, _ = twoParticleDecay(zpart, gamma_zprime, world, dy1, rnd1, dy2, rnd2, addSFy, pid0, pid1, True, verbose)
-
+    
                     Erem = max(part.E - Ezprime, 0.)
                     if Erem <= gEpsilon:
                         part.xend = x
