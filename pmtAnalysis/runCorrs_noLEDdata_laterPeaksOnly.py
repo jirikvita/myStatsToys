@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tkinter launcher for later-only noLED cross-channel correlations."""
+"""Tkinter launcher for directional (later or earlier) noLED cross-channel correlations."""
 
 from __future__ import annotations
 
@@ -88,6 +88,7 @@ def run_analysis(
     button: tk.Button,
     running_processes: dict[str, subprocess.Popen],
     output_queue: queue.Queue[str],
+    look_earlier: bool = False,
 ) -> None:
     script_path = os.path.join(base_dir, "timeCorrsSearch_noLEDdata.py")
     if not os.path.isfile(script_path):
@@ -145,6 +146,8 @@ def run_analysis(
         "--pedestal-dir", pedestal_dir,
         "--later-peaks-only",
     ]
+    if look_earlier:
+        command.append("--look-earlier")
     try:
         process = launch_with_output(command, base_dir, output_queue, os.path.basename(root_file))
     except OSError as exc:
@@ -155,7 +158,8 @@ def run_analysis(
     button.configure(bg=BUTTON_RUNNING_BG)
     status_var.set(
         f"Running: {os.path.basename(root_file)} "
-        f"(ref ADC >= {ref:g}, test ADC >= {test:g}, later delay [{min_delay:g}, {max_delay:g}] ns)"
+        f"(ref ADC >= {ref:g}, test ADC >= {test:g}, "
+        f"{'earlier' if look_earlier else 'later'} delay [{min_delay:g}, {max_delay:g}] ns)"
     )
 
 
@@ -164,7 +168,7 @@ def main() -> None:
     files = discover_noled_root_files(base_dir)
 
     root = tk.Tk()
-    root.title("runCorrs noLED: later peaks only")
+    root.title("runCorrs noLED: later or earlier peaks")
     root.geometry("1000x1600")
 
     top_frame = tk.Frame(root)
@@ -183,11 +187,19 @@ def main() -> None:
         anchor="w",
         font=("TkDefaultFont", 11, "bold"),
     ).pack(fill="x", padx=10, pady=(2, 6))
-    tk.Label(
-        root,
-        text="Cross-channel coincidences: test peaks later than the reference",
-        anchor="w",
-    ).pack(fill="x", padx=10, pady=(0, 6))
+    look_earlier_var = tk.BooleanVar(value=False)
+    direction_var = tk.StringVar()
+
+    def update_direction_text() -> None:
+        interval = (
+            "earlier than the reference: [tref - t2, tref - t1]"
+            if look_earlier_var.get()
+            else "later than the reference: [tref + t1, tref + t2]"
+        )
+        direction_var.set(f"Cross-channel coincidences: test peaks {interval}")
+
+    update_direction_text()
+    tk.Label(root, textvariable=direction_var, anchor="w").pack(fill="x", padx=10, pady=(0, 6))
 
     controls = tk.Frame(root)
     controls.pack(fill="x", padx=10, pady=(0, 6))
@@ -205,6 +217,14 @@ def main() -> None:
         tk.Label(controls, text=label).pack(side="left", padx=(0, 4))
         tk.Entry(controls, textvariable=variable, width=8).pack(side="left", padx=(0, 12))
     tk.Button(controls, text="Exit", bg=EXIT_BUTTON_BG, command=root.destroy).pack(side="right")
+
+    tk.Checkbutton(
+        root,
+        text="Look earlier, not later",
+        variable=look_earlier_var,
+        command=update_direction_text,
+        anchor="w",
+    ).pack(fill="x", padx=10, pady=(0, 6))
 
     pedestal_frame = tk.Frame(root)
     pedestal_frame.pack(fill="x", padx=10, pady=(0, 8))
@@ -275,7 +295,7 @@ def main() -> None:
             frame, text=label, anchor="w", bg=BUTTON_IDLE_BG,
             command=lambda p=path: run_analysis(
                 p, base_dir, status_var, ref_var, test_var, min_delay_var, max_delay_var, pedestal_source_var,
-                buttons_by_path[p], running_processes, output_queue,
+                buttons_by_path[p], running_processes, output_queue, look_earlier_var.get(),
             ),
         )
         button.pack(fill="x", padx=8, pady=3)

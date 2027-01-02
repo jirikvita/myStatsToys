@@ -102,7 +102,7 @@ def main() -> None:
 
     tk.Label(
         root,
-        text="Select ROOT file (newest TESTER_0_pmt_test_2026* dates first):",
+        text="Select ROOT file (newest TESTER_0_pmt_test_* dates first):",
         anchor="w",
         font=("TkDefaultFont", 11, "bold"),
     ).pack(fill="x", padx=10, pady=(2, 6))

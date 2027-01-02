@@ -38,6 +38,9 @@ hit when a test hit follows it within the inclusive interval [t1, t2], default
 [2.5, 4] ns. Both bounds are adjustable and must satisfy 0 < t1 <= t2. It
 evaluates each direction separately, including same-channel later hits, and
 saves plots with a _later_peaks_only suffix.
+With "Look earlier, not later" checked (CLI: --look-earlier), test hits are
+instead searched before the reference, within [tref - t2, tref - t1], and plots
+are saved with an _earlier_peaks_only suffix.
 
 13.8.2026:
 analysis of channels 1 (PMT) and 6 (MCP):

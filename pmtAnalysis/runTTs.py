@@ -121,7 +121,7 @@ def update_compare_buttons(buttons_by_path: dict[str, tk.Button]) -> None:
 
 def discover_root_files(base_dir: str) -> list[tuple[str, str]]:
     """Return (display_label, root_file) sorted by newest TESTER date first."""
-    pattern = os.path.join(base_dir, "TESTER_0_pmt_test_2026*", "*data*.root")
+    pattern = os.path.join(base_dir, "TESTER_0_pmt_test_*", "*data*.root")
     root_files = [
         path
         for path in glob.glob(pattern)
@@ -265,7 +265,7 @@ def main() -> None:
 
     header = tk.Label(
         root,
-        text="Select ROOT file (newest TESTER_0_pmt_test_2026* dates first):",
+        text="Select ROOT file (newest TESTER_0_pmt_test_* dates first):",
         anchor="w",
         justify="left",
         font=("TkDefaultFont", 11, "bold"),

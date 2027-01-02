@@ -434,14 +434,23 @@ def _build_cross_hit_counts(
     coincidence_window_ns: float,
     later_peaks_only: bool,
     later_min_delay_ns: float,
+    look_earlier: bool = False,
 ) -> list[dict]:
-    """Count reference hits with at least one matching test hit per channel pair."""
+    """Count reference hits with at least one matching test hit per channel pair.
+
+    In the directional (later_peaks_only) mode, look_earlier mirrors the test
+    interval from [t_ref + t1, t_ref + t2] to [t_ref - t2, t_ref - t1].
+    """
     if later_peaks_only and (
         not math.isfinite(later_min_delay_ns)
         or not math.isfinite(coincidence_window_ns)
         or not 0 < later_min_delay_ns <= coincidence_window_ns
     ):
         raise ValueError("Later delays must satisfy 0 < t1 <= t2 and be finite.")
+    if later_peaks_only and look_earlier:
+        start_offset_ns, end_offset_ns = -coincidence_window_ns, -later_min_delay_ns
+    else:
+        start_offset_ns, end_offset_ns = later_min_delay_ns, coincidence_window_ns
     counts_matrix = np.zeros((CROSSHIT_CHANNEL_BINS, CROSSHIT_CHANNEL_BINS), dtype=np.int64)
     total_refs = len(available_channels)
     half_window_ns = 0.5 * coincidence_window_ns
@@ -460,8 +469,8 @@ def _build_cross_hit_counts(
             match_count = 0
             for t_ref in ref_times:
                 if later_peaks_only:
-                    left = np.searchsorted(test_times, t_ref + later_min_delay_ns, side="left")
-                    right = np.searchsorted(test_times, t_ref + coincidence_window_ns, side="right")
+                    left = np.searchsorted(test_times, t_ref + start_offset_ns, side="left")
+                    right = np.searchsorted(test_times, t_ref + end_offset_ns, side="right")
                 else:
                     left = np.searchsorted(test_times, t_ref - half_window_ns, side="left")
                     right = np.searchsorted(test_times, t_ref + half_window_ns, side="right")
@@ -507,6 +516,7 @@ def build_channel_data_and_cross_hit_chunked(
     step_size: str,
     later_peaks_only: bool = False,
     later_min_delay_ns: float = LATER_MIN_DELAY_NS_DEFAULT,
+    look_earlier: bool = False,
 ) -> tuple[list[dict], list[dict]]:
     """Build per-channel plot inputs and cross-hit counts with chunked ROOT reads."""
     pulse_label = pulse_time_axis_label(pulse_time_source, pmt_pulse_modulo_ticks)
@@ -678,7 +688,7 @@ def build_channel_data_and_cross_hit_chunked(
 
     cross_hit_data = _build_cross_hit_counts(
         available_channels, ref_times_by_channel, test_times_by_channel,
-        coincidence_window_ns, later_peaks_only, later_min_delay_ns,
+        coincidence_window_ns, later_peaks_only, later_min_delay_ns, look_earlier,
     )
     return channel_data, cross_hit_data
 
@@ -694,6 +704,7 @@ def build_cross_hit_histograms(
     coincidence_window_ns: float,
     later_peaks_only: bool = False,
     later_min_delay_ns: float = LATER_MIN_DELAY_NS_DEFAULT,
+    look_earlier: bool = False,
 ) -> list[dict]:
     """Build per-channel cross-hit counts versus test channel using option1 time in ns."""
     times_by_channel: dict[int, np.ndarray] = {}
@@ -756,8 +767,20 @@ def build_cross_hit_histograms(
 
     return _build_cross_hit_counts(
         available_channels, ref_times_by_channel, test_times_by_channel,
-        coincidence_window_ns, later_peaks_only, later_min_delay_ns,
+        coincidence_window_ns, later_peaks_only, later_min_delay_ns, look_earlier,
     )
+
+
+def _window_label(
+    coincidence_window_ns: float,
+    later_peaks_only: bool,
+    later_min_delay_ns: float,
+    look_earlier: bool,
+) -> str:
+    if not later_peaks_only:
+        return f"window={coincidence_window_ns:g} ns"
+    difference = "ref - test" if look_earlier else "test - ref"
+    return f"{later_min_delay_ns:g} <= {difference} <= {coincidence_window_ns:g} ns"
 
 
 def plot_cross_hit_grid(
@@ -771,6 +794,7 @@ def plot_cross_hit_grid(
     later_peaks_only: bool = False,
     pulse_time_source: str = "option1",
     later_min_delay_ns: float = LATER_MIN_DELAY_NS_DEFAULT,
+    look_earlier: bool = False,
 ) -> plt.Figure:
     """Plot per-reference-channel cross-hit histograms for integer channels in [0, 20)."""
     nrows, ncols = _grid_shape(len(cross_hit_data))
@@ -810,9 +834,8 @@ def plot_cross_hit_grid(
     for idx in range(len(cross_hit_data), nrows * ncols):
         axes[idx // ncols][idx % ncols].axis("off")
 
-    window_label = (
-        f"{later_min_delay_ns:g} <= test - ref <= {coincidence_window_ns:g} ns"
-        if later_peaks_only else f"window={coincidence_window_ns:g} ns"
+    window_label = _window_label(
+        coincidence_window_ns, later_peaks_only, later_min_delay_ns, look_earlier
     )
     fig.suptitle(
         "Cross-channel coincidence counts "
@@ -835,6 +858,7 @@ def plot_cross_hit_2d(
     later_peaks_only: bool = False,
     pulse_time_source: str = "option1",
     later_min_delay_ns: float = LATER_MIN_DELAY_NS_DEFAULT,
+    look_earlier: bool = False,
 ) -> plt.Figure:
     """Plot a 2D cross-hit map: reference channel vs test channel."""
     matrix = np.zeros((CROSSHIT_CHANNEL_BINS, CROSSHIT_CHANNEL_BINS), dtype=np.float64)
@@ -875,9 +899,8 @@ def plot_cross_hit_2d(
     ax.set_xticks(np.arange(CROSSHIT_CHANNEL_MIN, CROSSHIT_CHANNEL_MAX + 1))
     ax.set_yticks(np.arange(CROSSHIT_CHANNEL_MIN, CROSSHIT_CHANNEL_MAX + 1))
     ax.grid(True, linestyle="--", alpha=0.2)
-    window_label = (
-        f"{later_min_delay_ns:g} <= test - ref <= {coincidence_window_ns:g} ns"
-        if later_peaks_only else f"window={coincidence_window_ns:g} ns"
+    window_label = _window_label(
+        coincidence_window_ns, later_peaks_only, later_min_delay_ns, look_earlier
     )
     title = (
         "Cross-hit 2D map "
@@ -1018,7 +1041,7 @@ def main() -> None:
         default=COINCIDENCE_WINDOW_NS_DEFAULT,
         help=(
             "Full coincidence time window in ns for cross-hit matching "
-            "(default: %(default)s); in later-only mode this is the maximum delay."
+            "(default: %(default)s); in directional mode this is the maximum delay t2."
         ),
     )
     parser.add_argument(
@@ -1027,10 +1050,18 @@ def main() -> None:
         help="Count test peaks within the inclusive later-delay interval.",
     )
     parser.add_argument(
+        "--look-earlier",
+        action="store_true",
+        help=(
+            "Count test peaks earlier than the reference, within "
+            "[t_ref - t2, t_ref - t1]; implies --later-peaks-only."
+        ),
+    )
+    parser.add_argument(
         "--later-min-delay-ns",
         type=float,
         default=LATER_MIN_DELAY_NS_DEFAULT,
-        help="Minimum later delay in ns, inclusive (default: %(default)s).",
+        help="Minimum delay t1 in ns, inclusive (default: %(default)s).",
     )
     parser.add_argument(
         "--pedestal-dir",
@@ -1049,6 +1080,8 @@ def main() -> None:
         ),
     )
     args = parser.parse_args()
+    # Looking earlier is the mirrored variant of the directional search.
+    args.later_peaks_only = args.later_peaks_only or args.look_earlier
 
     if args.pmt_pulse_modulo_ticks <= 0:
         raise ValueError("--pmt-pulse-modulo-ticks must be > 0")
@@ -1074,7 +1107,7 @@ def main() -> None:
     os.makedirs(output_dir, exist_ok=True)
     stem = os.path.splitext(os.path.basename(input_file))[0]
     if args.later_peaks_only:
-        stem += "_later_peaks_only"
+        stem += "_earlier_peaks_only" if args.look_earlier else "_later_peaks_only"
 
     pedestal_dir = args.pedestal_dir or os.path.join(
         os.path.dirname(os.path.abspath(input_file)), PEDESTAL_JSON_SUBDIR
@@ -1099,6 +1132,7 @@ def main() -> None:
         step_size=args.step_size,
         later_peaks_only=args.later_peaks_only,
         later_min_delay_ns=args.later_min_delay_ns,
+        look_earlier=args.look_earlier,
     )
 
     if not channel_data:
@@ -1141,6 +1175,7 @@ def main() -> None:
             later_peaks_only=args.later_peaks_only,
             pulse_time_source="option1" if args.later_peaks_only else args.pulse_time_source,
             later_min_delay_ns=args.later_min_delay_ns,
+            look_earlier=args.look_earlier,
         )
         plot_cross_hit_2d(
             cross_hit_data,
@@ -1153,6 +1188,7 @@ def main() -> None:
             later_peaks_only=args.later_peaks_only,
             pulse_time_source="option1" if args.later_peaks_only else args.pulse_time_source,
             later_min_delay_ns=args.later_min_delay_ns,
+            look_earlier=args.look_earlier,
         )
     else:
         print("No channels available for cross-hit analysis.")
