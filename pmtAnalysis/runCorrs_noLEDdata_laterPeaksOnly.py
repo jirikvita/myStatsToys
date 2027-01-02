@@ -27,6 +27,7 @@ from timeCorrsSearch_noLEDdata import (
     COINCIDENCE_WINDOW_NS_DEFAULT,
     CROSSHIT_THRESHOLD_REF_DEFAULT,
     CROSSHIT_THRESHOLD_TEST_DEFAULT,
+    LATER_MIN_DELAY_NS_DEFAULT,
     PEDESTAL_JSON_SUBDIR,
 )
 
@@ -81,7 +82,8 @@ def run_analysis(
     status_var: tk.StringVar,
     ref_var: tk.StringVar,
     test_var: tk.StringVar,
-    window_var: tk.StringVar,
+    min_delay_var: tk.StringVar,
+    max_delay_var: tk.StringVar,
     pedestal_source_var: tk.StringVar,
     button: tk.Button,
     running_processes: dict[str, subprocess.Popen],
@@ -99,13 +101,14 @@ def run_analysis(
     try:
         ref = float(ref_var.get().strip())
         test = float(test_var.get().strip())
-        window = float(window_var.get().strip())
+        min_delay = float(min_delay_var.get().strip())
+        max_delay = float(max_delay_var.get().strip())
     except ValueError:
-        messagebox.showerror("Invalid settings", "Thresholds and time window must be numeric.")
+        messagebox.showerror("Invalid settings", "Thresholds and time delays must be numeric.")
         return
-    if not all(math.isfinite(value) for value in (ref, test, window)) or window <= 0:
+    if not all(math.isfinite(value) for value in (ref, test, min_delay, max_delay)) or not 0 < min_delay <= max_delay:
         messagebox.showerror(
-            "Invalid settings", "Thresholds must be finite and the time window finite and positive."
+            "Invalid settings", "Thresholds and delays must be finite, with 0 < t1 <= t2."
         )
         return
     pedestal_source_dir = pedestal_source_var.get().strip()
@@ -137,7 +140,8 @@ def run_analysis(
         sys.executable, script_path, root_file,
         "--crosshit-threshold-ref", str(ref),
         "--crosshit-threshold-test", str(test),
-        "--crosshit-window-ns", str(window),
+        "--crosshit-window-ns", str(max_delay),
+        "--later-min-delay-ns", str(min_delay),
         "--pedestal-dir", pedestal_dir,
         "--later-peaks-only",
     ]
@@ -151,7 +155,7 @@ def run_analysis(
     button.configure(bg=BUTTON_RUNNING_BG)
     status_var.set(
         f"Running: {os.path.basename(root_file)} "
-        f"(ref ADC >= {ref:g}, test ADC >= {test:g}, later window {window:g} ns)"
+        f"(ref ADC >= {ref:g}, test ADC >= {test:g}, later delay [{min_delay:g}, {max_delay:g}] ns)"
     )
 
 
@@ -189,12 +193,14 @@ def main() -> None:
     controls.pack(fill="x", padx=10, pady=(0, 6))
     ref_var = tk.StringVar(value=str(CROSSHIT_THRESHOLD_REF_DEFAULT))
     test_var = tk.StringVar(value=str(CROSSHIT_THRESHOLD_TEST_DEFAULT))
-    window_var = tk.StringVar(value=str(COINCIDENCE_WINDOW_NS_DEFAULT))
+    min_delay_var = tk.StringVar(value=str(LATER_MIN_DELAY_NS_DEFAULT))
+    max_delay_var = tk.StringVar(value=str(COINCIDENCE_WINDOW_NS_DEFAULT))
     pedestal_source_var = tk.StringVar(value=base_dir)
     for label, variable in (
         ("Ref ADC threshold:", ref_var),
         ("Test ADC threshold:", test_var),
-        ("Later window (ns):", window_var),
+        ("t1 (ns):", min_delay_var),
+        ("t2 (ns):", max_delay_var),
     ):
         tk.Label(controls, text=label).pack(side="left", padx=(0, 4))
         tk.Entry(controls, textvariable=variable, width=8).pack(side="left", padx=(0, 12))
@@ -268,7 +274,7 @@ def main() -> None:
         button = tk.Button(
             frame, text=label, anchor="w", bg=BUTTON_IDLE_BG,
             command=lambda p=path: run_analysis(
-                p, base_dir, status_var, ref_var, test_var, window_var, pedestal_source_var,
+                p, base_dir, status_var, ref_var, test_var, min_delay_var, max_delay_var, pedestal_source_var,
                 buttons_by_path[p], running_processes, output_queue,
             ),
         )

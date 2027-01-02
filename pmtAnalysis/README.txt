@@ -34,9 +34,10 @@ python plotConv.py
 The runCorrs_noLEDdata.py launcher lists ROOT files directly inside TESTER* or
 test_run* directories whose names contain noLED (case-insensitive).
 The later-peaks launcher uses unwrapped option1 timestamps and counts a reference
-hit when a test hit follows it by more than 0 and at most the full window in ns. It evaluates each direction
-separately, including same-channel later hits, and saves plots with a
-_later_peaks_only suffix.
+hit when a test hit follows it within the inclusive interval [t1, t2], default
+[2.5, 4] ns. Both bounds are adjustable and must satisfy 0 < t1 <= t2. It
+evaluates each direction separately, including same-channel later hits, and
+saves plots with a _later_peaks_only suffix.
 
 13.8.2026:
 analysis of channels 1 (PMT) and 6 (MCP):

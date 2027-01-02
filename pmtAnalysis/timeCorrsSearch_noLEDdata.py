@@ -56,6 +56,7 @@ PULSE_TIME_1D_BIN_WIDTH_NS = 0.25
 
 # Coincidence-analysis globals (can be adjusted here).
 COINCIDENCE_WINDOW_NS_DEFAULT = 4.0
+LATER_MIN_DELAY_NS_DEFAULT = 2.5
 CROSSHIT_THRESHOLD_REF_DEFAULT = 50.0
 CROSSHIT_THRESHOLD_TEST_DEFAULT = 40.0
 CROSSHIT_CHANNEL_MIN = 0
@@ -432,8 +433,15 @@ def _build_cross_hit_counts(
     test_times_by_channel: dict[int, np.ndarray],
     coincidence_window_ns: float,
     later_peaks_only: bool,
+    later_min_delay_ns: float,
 ) -> list[dict]:
     """Count reference hits with at least one matching test hit per channel pair."""
+    if later_peaks_only and (
+        not math.isfinite(later_min_delay_ns)
+        or not math.isfinite(coincidence_window_ns)
+        or not 0 < later_min_delay_ns <= coincidence_window_ns
+    ):
+        raise ValueError("Later delays must satisfy 0 < t1 <= t2 and be finite.")
     counts_matrix = np.zeros((CROSSHIT_CHANNEL_BINS, CROSSHIT_CHANNEL_BINS), dtype=np.int64)
     total_refs = len(available_channels)
     half_window_ns = 0.5 * coincidence_window_ns
@@ -452,7 +460,7 @@ def _build_cross_hit_counts(
             match_count = 0
             for t_ref in ref_times:
                 if later_peaks_only:
-                    left = np.searchsorted(test_times, t_ref, side="right")
+                    left = np.searchsorted(test_times, t_ref + later_min_delay_ns, side="left")
                     right = np.searchsorted(test_times, t_ref + coincidence_window_ns, side="right")
                 else:
                     left = np.searchsorted(test_times, t_ref - half_window_ns, side="left")
@@ -498,6 +506,7 @@ def build_channel_data_and_cross_hit_chunked(
     coincidence_window_ns: float,
     step_size: str,
     later_peaks_only: bool = False,
+    later_min_delay_ns: float = LATER_MIN_DELAY_NS_DEFAULT,
 ) -> tuple[list[dict], list[dict]]:
     """Build per-channel plot inputs and cross-hit counts with chunked ROOT reads."""
     pulse_label = pulse_time_axis_label(pulse_time_source, pmt_pulse_modulo_ticks)
@@ -669,7 +678,7 @@ def build_channel_data_and_cross_hit_chunked(
 
     cross_hit_data = _build_cross_hit_counts(
         available_channels, ref_times_by_channel, test_times_by_channel,
-        coincidence_window_ns, later_peaks_only,
+        coincidence_window_ns, later_peaks_only, later_min_delay_ns,
     )
     return channel_data, cross_hit_data
 
@@ -684,6 +693,7 @@ def build_cross_hit_histograms(
     threshold_test: float,
     coincidence_window_ns: float,
     later_peaks_only: bool = False,
+    later_min_delay_ns: float = LATER_MIN_DELAY_NS_DEFAULT,
 ) -> list[dict]:
     """Build per-channel cross-hit counts versus test channel using option1 time in ns."""
     times_by_channel: dict[int, np.ndarray] = {}
@@ -746,7 +756,7 @@ def build_cross_hit_histograms(
 
     return _build_cross_hit_counts(
         available_channels, ref_times_by_channel, test_times_by_channel,
-        coincidence_window_ns, later_peaks_only,
+        coincidence_window_ns, later_peaks_only, later_min_delay_ns,
     )
 
 
@@ -760,6 +770,7 @@ def plot_cross_hit_grid(
     dataset_tag: str | None = None,
     later_peaks_only: bool = False,
     pulse_time_source: str = "option1",
+    later_min_delay_ns: float = LATER_MIN_DELAY_NS_DEFAULT,
 ) -> plt.Figure:
     """Plot per-reference-channel cross-hit histograms for integer channels in [0, 20)."""
     nrows, ncols = _grid_shape(len(cross_hit_data))
@@ -800,7 +811,7 @@ def plot_cross_hit_grid(
         axes[idx // ncols][idx % ncols].axis("off")
 
     window_label = (
-        f"0 < test - ref <= {coincidence_window_ns:g} ns"
+        f"{later_min_delay_ns:g} <= test - ref <= {coincidence_window_ns:g} ns"
         if later_peaks_only else f"window={coincidence_window_ns:g} ns"
     )
     fig.suptitle(
@@ -823,6 +834,7 @@ def plot_cross_hit_2d(
     dataset_tag: str | None = None,
     later_peaks_only: bool = False,
     pulse_time_source: str = "option1",
+    later_min_delay_ns: float = LATER_MIN_DELAY_NS_DEFAULT,
 ) -> plt.Figure:
     """Plot a 2D cross-hit map: reference channel vs test channel."""
     matrix = np.zeros((CROSSHIT_CHANNEL_BINS, CROSSHIT_CHANNEL_BINS), dtype=np.float64)
@@ -864,7 +876,7 @@ def plot_cross_hit_2d(
     ax.set_yticks(np.arange(CROSSHIT_CHANNEL_MIN, CROSSHIT_CHANNEL_MAX + 1))
     ax.grid(True, linestyle="--", alpha=0.2)
     window_label = (
-        f"0 < test - ref <= {coincidence_window_ns:g} ns"
+        f"{later_min_delay_ns:g} <= test - ref <= {coincidence_window_ns:g} ns"
         if later_peaks_only else f"window={coincidence_window_ns:g} ns"
     )
     title = (
@@ -1006,13 +1018,19 @@ def main() -> None:
         default=COINCIDENCE_WINDOW_NS_DEFAULT,
         help=(
             "Full coincidence time window in ns for cross-hit matching "
-            "(default: %(default)s); in later-only mode this extends after the reference."
+            "(default: %(default)s); in later-only mode this is the maximum delay."
         ),
     )
     parser.add_argument(
         "--later-peaks-only",
         action="store_true",
-        help="Count test peaks strictly after the reference, within the full window.",
+        help="Count test peaks within the inclusive later-delay interval.",
+    )
+    parser.add_argument(
+        "--later-min-delay-ns",
+        type=float,
+        default=LATER_MIN_DELAY_NS_DEFAULT,
+        help="Minimum later delay in ns, inclusive (default: %(default)s).",
     )
     parser.add_argument(
         "--pedestal-dir",
@@ -1044,6 +1062,11 @@ def main() -> None:
         raise ValueError("--crosshit-threshold-test must be finite")
     if not np.isfinite(args.crosshit_window_ns) or args.crosshit_window_ns <= 0:
         raise ValueError("--crosshit-window-ns must be finite and > 0")
+    if args.later_peaks_only and (
+        not np.isfinite(args.later_min_delay_ns)
+        or not 0 < args.later_min_delay_ns <= args.crosshit_window_ns
+    ):
+        raise ValueError("Later delays must satisfy 0 < t1 <= t2 and be finite.")
 
     input_file = args.input
     dataset_tag = extract_threshold_tag_from_path(input_file)
@@ -1075,6 +1098,7 @@ def main() -> None:
         coincidence_window_ns=args.crosshit_window_ns,
         step_size=args.step_size,
         later_peaks_only=args.later_peaks_only,
+        later_min_delay_ns=args.later_min_delay_ns,
     )
 
     if not channel_data:
@@ -1116,6 +1140,7 @@ def main() -> None:
             dataset_tag=dataset_tag,
             later_peaks_only=args.later_peaks_only,
             pulse_time_source="option1" if args.later_peaks_only else args.pulse_time_source,
+            later_min_delay_ns=args.later_min_delay_ns,
         )
         plot_cross_hit_2d(
             cross_hit_data,
@@ -1127,6 +1152,7 @@ def main() -> None:
             dataset_tag=dataset_tag,
             later_peaks_only=args.later_peaks_only,
             pulse_time_source="option1" if args.later_peaks_only else args.pulse_time_source,
+            later_min_delay_ns=args.later_min_delay_ns,
         )
     else:
         print("No channels available for cross-hit analysis.")
