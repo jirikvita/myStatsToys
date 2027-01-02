@@ -37,6 +37,24 @@ SOLAR_CONFIGS = {
     'inner-with-doomsday': 'Sun, Mercury, Venus, Earth, Mars, Dooms Day',
     'full-without-doomsday': 'Sun, Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune, Pluto',
 }
+BINARY_CONFIGS = {
+    'equal-mass': 'Equal masses, opposite velocities (baseline)',
+    'non-equal-mass': 'Non-equal masses, opposite velocities',
+}
+TERTIARY_CONFIGS = {
+    'spiralling-shot-away': 'Spiralling / shot away',
+    'mixed-mass-3au': 'Mixed masses (3 AU)',
+    'one-percent-change': '1% change (3.01 AU)',
+    'heavy-fast': 'Heavy and fast',
+    'stable': 'Stable',
+    'different-masses': 'Different masses',
+    'quasi-stable': 'Quasi stable',
+}
+SYSTEM_CONFIGS = {
+    'solar': 'Solar',
+    'binary': 'Binary',
+    'tertiary': 'Tertiary',
+}
 
 #########################################
 
@@ -97,8 +115,7 @@ class cSystem:
         self.drawstep = max(1, min(5, self.printstep)) if interactive else printstep
         self.running = True
         self.paused = False
-        self.play_button = None
-        self.pause_button = None
+        self.play_pause_button = None
         self.stop_button = None
         if self.interactive:
             self.fig.subplots_adjust(bottom=0.14)
@@ -108,31 +125,30 @@ class cSystem:
         self.time = self.time + dt
 
     def SetupControls(self):
-        if not self.interactive or self.play_button is not None:
+        if not self.interactive or self.play_pause_button is not None:
             return
-        play_ax = self.fig.add_axes([0.62, 0.02, 0.10, 0.06])
-        pause_ax = self.fig.add_axes([0.74, 0.02, 0.10, 0.06])
-        stop_ax = self.fig.add_axes([0.86, 0.02, 0.10, 0.06])
+        play_pause_ax = self.fig.add_axes([0.02, 0.02, 0.04, 0.03])
+        stop_ax = self.fig.add_axes([0.07, 0.02, 0.04, 0.03])
 
-        self.play_button = Button(play_ax, 'Play', color='lightgreen', hovercolor='palegreen')
-        self.pause_button = Button(pause_ax, 'Pause', color='khaki', hovercolor='lemonchiffon')
-        self.stop_button = Button(stop_ax, 'Stop', color='lightcoral', hovercolor='mistyrose')
+        self.play_pause_button = Button(play_pause_ax, '||', color='lightgreen', hovercolor='palegreen')
+        self.stop_button = Button(stop_ax, '■', color='lightcoral', hovercolor='mistyrose')
 
-        self.play_button.on_clicked(self.OnPlay)
-        self.pause_button.on_clicked(self.OnPause)
+        self.play_pause_button.on_clicked(self.OnTogglePlayPause)
         self.stop_button.on_clicked(self.OnStop)
 
-    def OnPlay(self, _event):
+    def OnTogglePlayPause(self, _event):
         if self.running:
-            self.paused = False
-
-    def OnPause(self, _event):
-        if self.running:
-            self.paused = True
+            self.paused = not self.paused
+            if self.paused:
+                self.play_pause_button.label.set_text('▶')
+            else:
+                self.play_pause_button.label.set_text('||')
 
     def OnStop(self, _event):
         self.running = False
         self.paused = False
+        if self.play_pause_button is not None:
+            self.play_pause_button.label.set_text('▶')
 
     def IsFigureAlive(self):
         return plt.fignum_exists(self.fig.number)
@@ -142,9 +158,6 @@ class cSystem:
             if not self.IsFigureAlive():
                 self.running = False
                 return False
-            self.DrawTimer()
-            self.fig.canvas.draw()
-            self.fig.canvas.flush_events()
             plt.pause(0.05)
         return self.running and self.IsFigureAlive()
 
@@ -440,7 +453,7 @@ def MakeSolarSystem(cw, ch, printstep, interactive = True, solarConfig = 'full-w
 
 
 ########################################################################################
-def MakeBinary(cw, ch, printstep, interactive = True):
+def MakeBinary(cw, ch, printstep, interactive = True, binaryConfig = 'equal-mass'):
 
     # phi's are random
     # theta is 0
@@ -456,9 +469,15 @@ def MakeBinary(cw, ch, printstep, interactive = True):
     
     theta = pi/2.
     
-    # the Suns of the binary system
-    Sun1 = cPlanet('Sun1', 0, X0, Y0, Z0, 1.*kSunMass,  20.*kms, 0.5*kAU, theta, -pi/2, 'red', 20, 0.3)
-    Sun2 = cPlanet('Sun2', 1, X0, Y0, Z0, 1.*kSunMass,  20.*kms, 0.5*kAU, theta, +pi/2, 'blue', 20, 0.3)
+    if binaryConfig == 'equal-mass':
+        Sun1 = cPlanet('Sun1', 0, X0, Y0, Z0, 1.*kSunMass,  20.*kms, 0.5*kAU, theta, -pi/2, 'red', 20, 0.3)
+        Sun2 = cPlanet('Sun2', 1, X0, Y0, Z0, 1.*kSunMass,  20.*kms, 0.5*kAU, theta, +pi/2, 'blue', 20, 0.3)
+    elif binaryConfig == 'non-equal-mass':
+        Sun1 = cPlanet('Sun1', 0, X0, Y0, Z0, 1.*kSunMass,  20.*kms, 0.5*kAU, theta, -pi/2, 'red', 20, 0.3)
+        Sun2 = cPlanet('Sun2', 1, X0, Y0, Z0, 1.1*kSunMass, 20.*kms, 0.5*kAU, theta, +pi/2, 'blue', 20, 0.3)
+    else:
+        Sun1 = cPlanet('Sun1', 0, X0, Y0, Z0, 1.*kSunMass,  20.*kms, 0.5*kAU, theta, -pi/2, 'red', 20, 0.3)
+        Sun2 = cPlanet('Sun2', 1, X0, Y0, Z0, 1.*kSunMass,  20.*kms, 0.5*kAU, theta, +pi/2, 'blue', 20, 0.3)
 
     planets = [Sun1, Sun2]
 
@@ -471,7 +490,7 @@ def MakeBinary(cw, ch, printstep, interactive = True):
 
 
 ########################################################################################
-def MakeTertiary(cw, ch, printstep, interactive = True):
+def MakeTertiary(cw, ch, printstep, interactive = True, tertiaryConfig = 'one-percent-change'):
 
     # phi's are random
     # theta is 0
@@ -489,39 +508,34 @@ def MakeTertiary(cw, ch, printstep, interactive = True):
 
     # all sun ID's must be different!!
     
-    # the Suns of the binary system
-    # spiralling, shot away:
-    #Sun1 = cPlanet('Sun1', 0, X0, Y0, Z0, 1.*kSunMass, 12.*kms, 5*kAU, theta, -pi/2, ROOT.kRed, 20, 0.3)
-    #Sun2 = cPlanet('Sun2', 1, X0, Y0, Z0, 1.*kSunMass, 10.*kms, 5*kAU, theta, +pi/2, ROOT.kBlue, 20, 0.3)
-    #Sun3 = cPlanet('Sun3', 2, X0, Y0, Z0, 1.*kSunMass, 2.*kms, 1.*kAU, theta, pi, ROOT.kWhite, 20, 0.3)
-    
-    #Sun1 = cPlanet('Sun1', 0, X0, Y0, Z0, 1.*kSunMass, 12.*kms, 5*kAU, theta, -pi/2, ROOT.kRed, 20, 0.3)
-    #Sun2 = cPlanet('Sun2', 1, X0, Y0, Z0, 1.1*kSunMass, 10.*kms, 3*kAU, theta, +pi/2, ROOT.kBlue, 20, 0.3)
-    #Sun3 = cPlanet('Sun3', 2, X0, Y0, Z0, 1.*kSunMass, 2.*kms, 1.*kAU, theta, pi, ROOT.kWhite, 20, 0.3)
-
-    # 1% change:
-    Sun1 = cPlanet('Sun1', 0, X0, Y0, Z0, 1.*kSunMass, 12.*kms, 5*kAU, theta, -pi/2, 'red', 20, 0.3)
-    Sun2 = cPlanet('Sun2', 1, X0, Y0, Z0, 1.1*kSunMass, 10.*kms, 3.01*kAU, theta, +pi/2, 'blue', 20, 0.3)
-    Sun3 = cPlanet('Sun3', 2, X0, Y0, Z0, 1.*kSunMass, 2.*kms, 1.*kAU, theta, pi, 'white', 20, 0.3)
-
-    #Sun1 = cPlanet('Sun1', 0, X0, Y0, Z0, 2.*kSunMass, 24.*kms, 5*kAU, theta, -pi/2, ROOT.kRed, 20, 0.3)
-    #Sun2 = cPlanet('Sun2', 1, X0, Y0, Z0, 2.*kSunMass, 18.*kms, 3.0*kAU, theta, +pi/2, ROOT.kBlue, 20, 0.3)
-    #Sun3 = cPlanet('Sun3', 2, X0, Y0, Z0, 2.*kSunMass, 21.*kms, 1.*kAU, theta, pi, ROOT.kWhite, 20, 0.3)
-
-    # stable
-    #Sun1 = cPlanet('Sun1', 0, X0, Y0, Z0, 2.*kSunMass, 14.*kms, 3*kAU, theta, -2*pi/3, ROOT.kRed, 20, 0.3)
-    #Sun2 = cPlanet('Sun2', 1, X0, Y0, Z0, 2.*kSunMass, 14.*kms, 3.*kAU, theta, +2*pi/3, ROOT.kBlue, 20, 0.3)
-    #Sun3 = cPlanet('Sun3', 2, X0, Y0, Z0, 2.*kSunMass, 14.*kms, 3.*kAU, theta, 0*pi, ROOT.kWhite, 20, 0.3)
-
-    # different masses
-    #Sun1 = cPlanet('Sun1', 0, X0, Y0, Z0, 2.1*kSunMass, 14.*kms, 3*kAU, theta, -2*pi/3, ROOT.kRed, 20, 0.3)
-    #Sun2 = cPlanet('Sun2', 1, X0, Y0, Z0, 2.*kSunMass, 14.*kms, 3.*kAU, theta, +2*pi/3, ROOT.kBlue, 20, 0.3)
-    #Sun3 = cPlanet('Sun3', 2, X0, Y0, Z0, 1.9*kSunMass, 14.*kms, 3.*kAU, theta, 0*pi, ROOT.kWhite, 20, 0.3)
-
-    # quasi stable
-    #Sun1 = cPlanet('Sun1', 0, X0, Y0, Z0, 2.*kSunMass, 18.*kms, 3.*kAU, theta, -2*pi/3, ROOT.kRed, 20, 0.3)
-    #Sun2 = cPlanet('Sun2', 1, X0, Y0, Z0, 2.*kSunMass, 18.*kms, 3.*kAU, theta, +2*pi/3, ROOT.kBlue, 20, 0.3)
-    #Sun3 = cPlanet('Sun3', 2, X0, Y0, Z0, 2.*kSunMass, 18.*kms, 3.*kAU, theta, 0*pi, ROOT.kWhite, 20, 0.3)
+    if tertiaryConfig == 'spiralling-shot-away':
+        Sun1 = cPlanet('Sun1', 0, X0, Y0, Z0, 1.*kSunMass, 12.*kms, 5*kAU, theta, -pi/2, 'red', 20, 0.3)
+        Sun2 = cPlanet('Sun2', 1, X0, Y0, Z0, 1.*kSunMass, 10.*kms, 5*kAU, theta, +pi/2, 'blue', 20, 0.3)
+        Sun3 = cPlanet('Sun3', 2, X0, Y0, Z0, 1.*kSunMass, 2.*kms, 1.*kAU, theta, pi, 'white', 20, 0.3)
+    elif tertiaryConfig == 'mixed-mass-3au':
+        Sun1 = cPlanet('Sun1', 0, X0, Y0, Z0, 1.*kSunMass, 12.*kms, 5*kAU, theta, -pi/2, 'red', 20, 0.3)
+        Sun2 = cPlanet('Sun2', 1, X0, Y0, Z0, 1.1*kSunMass, 10.*kms, 3*kAU, theta, +pi/2, 'blue', 20, 0.3)
+        Sun3 = cPlanet('Sun3', 2, X0, Y0, Z0, 1.*kSunMass, 2.*kms, 1.*kAU, theta, pi, 'white', 20, 0.3)
+    elif tertiaryConfig == 'heavy-fast':
+        Sun1 = cPlanet('Sun1', 0, X0, Y0, Z0, 2.*kSunMass, 24.*kms, 5*kAU, theta, -pi/2, 'red', 20, 0.3)
+        Sun2 = cPlanet('Sun2', 1, X0, Y0, Z0, 2.*kSunMass, 18.*kms, 3.0*kAU, theta, +pi/2, 'blue', 20, 0.3)
+        Sun3 = cPlanet('Sun3', 2, X0, Y0, Z0, 2.*kSunMass, 21.*kms, 1.*kAU, theta, pi, 'white', 20, 0.3)
+    elif tertiaryConfig == 'stable':
+        Sun1 = cPlanet('Sun1', 0, X0, Y0, Z0, 2.*kSunMass, 14.*kms, 3*kAU, theta, -2*pi/3, 'red', 20, 0.3)
+        Sun2 = cPlanet('Sun2', 1, X0, Y0, Z0, 2.*kSunMass, 14.*kms, 3.*kAU, theta, +2*pi/3, 'blue', 20, 0.3)
+        Sun3 = cPlanet('Sun3', 2, X0, Y0, Z0, 2.*kSunMass, 14.*kms, 3.*kAU, theta, 0*pi, 'white', 20, 0.3)
+    elif tertiaryConfig == 'different-masses':
+        Sun1 = cPlanet('Sun1', 0, X0, Y0, Z0, 2.1*kSunMass, 14.*kms, 3*kAU, theta, -2*pi/3, 'red', 20, 0.3)
+        Sun2 = cPlanet('Sun2', 1, X0, Y0, Z0, 2.*kSunMass, 14.*kms, 3.*kAU, theta, +2*pi/3, 'blue', 20, 0.3)
+        Sun3 = cPlanet('Sun3', 2, X0, Y0, Z0, 1.9*kSunMass, 14.*kms, 3.*kAU, theta, 0*pi, 'white', 20, 0.3)
+    elif tertiaryConfig == 'quasi-stable':
+        Sun1 = cPlanet('Sun1', 0, X0, Y0, Z0, 2.*kSunMass, 18.*kms, 3.*kAU, theta, -2*pi/3, 'red', 20, 0.3)
+        Sun2 = cPlanet('Sun2', 1, X0, Y0, Z0, 2.*kSunMass, 18.*kms, 3.*kAU, theta, +2*pi/3, 'blue', 20, 0.3)
+        Sun3 = cPlanet('Sun3', 2, X0, Y0, Z0, 2.*kSunMass, 18.*kms, 3.*kAU, theta, 0*pi, 'white', 20, 0.3)
+    else:
+        Sun1 = cPlanet('Sun1', 0, X0, Y0, Z0, 1.*kSunMass, 12.*kms, 5*kAU, theta, -pi/2, 'red', 20, 0.3)
+        Sun2 = cPlanet('Sun2', 1, X0, Y0, Z0, 1.1*kSunMass, 10.*kms, 3.01*kAU, theta, +pi/2, 'blue', 20, 0.3)
+        Sun3 = cPlanet('Sun3', 2, X0, Y0, Z0, 1.*kSunMass, 2.*kms, 1.*kAU, theta, pi, 'white', 20, 0.3)
 
 
     planets = [Sun1, Sun2, Sun3]
@@ -639,13 +653,20 @@ def main(argv):
     gBatch = False
     gTag=''
     gSolarConfig = 'full-with-doomsday'
+    gBinaryConfig = 'equal-mass'
+    gTertiaryConfig = 'one-percent-change'
+    gSystemType = 'solar'
     print(argv[1:])
     try:
         cliArgs = argv[1:]
         if len(cliArgs) > 1 and not cliArgs[0].startswith('-'):
             cliArgs = argv[2:]
         # options that require an argument should be followed by a colon (:).
-        opts, args = getopt.getopt(cliArgs, 'hbt:c:', ['help','batch','tag=','solar-config='])
+        opts, args = getopt.getopt(
+            cliArgs,
+            'hbt:c:s:B:T:',
+            ['help','batch','tag=','solar-config=','system=','binary-config=','tertiary-config=']
+        )
 
         print('Got options:')
         print(opts)
@@ -653,12 +674,16 @@ def main(argv):
     except getopt.GetoptError:
         print('Parsing...')
         print ('Command line argument error!')
-        print('{:} [ -h -b --batch -tTag --tag="MyCoolTag" -cCfg --solar-config="{}"]]'.format(argv[0], '|'.join(SOLAR_CONFIGS.keys())))
+        print('{:} [ -h -b --batch -tTag --tag="MyCoolTag" -cCfg --solar-config="{}" -sType --system="{}" -BBin --binary-config="{}" -TTer --tertiary-config="{}"]]'.format(
+            argv[0], '|'.join(SOLAR_CONFIGS.keys()), '|'.join(SYSTEM_CONFIGS.keys()),
+            '|'.join(BINARY_CONFIGS.keys()), '|'.join(TERTIARY_CONFIGS.keys())))
         sys.exit(2)
     for opt,arg in opts:
         print('Processing command line option {} {}'.format(opt,arg))
         if opt == '-h':
-            print('{:} [ -h -b --batch -tTag --tag="MyCoolTag" -cCfg --solar-config="{}"]'.format(argv[0], '|'.join(SOLAR_CONFIGS.keys())))
+            print('{:} [ -h -b --batch -tTag --tag="MyCoolTag" -cCfg --solar-config="{}" -sType --system="{}" -BBin --binary-config="{}" -TTer --tertiary-config="{}"]'.format(
+                argv[0], '|'.join(SOLAR_CONFIGS.keys()), '|'.join(SYSTEM_CONFIGS.keys()),
+                '|'.join(BINARY_CONFIGS.keys()), '|'.join(TERTIARY_CONFIGS.keys())))
             sys.exit()
         elif opt in ("-b", "--batch"):
             gBatch = True
@@ -670,6 +695,21 @@ def main(argv):
                 print('Unknown solar config "{}". Available: {}'.format(arg, ', '.join(SOLAR_CONFIGS.keys())))
                 sys.exit(2)
             gSolarConfig = arg
+        elif opt in ("-s", "--system"):
+            if arg not in SYSTEM_CONFIGS:
+                print('Unknown system "{}". Available: {}'.format(arg, ', '.join(SYSTEM_CONFIGS.keys())))
+                sys.exit(2)
+            gSystemType = arg
+        elif opt in ("-B", "--binary-config"):
+            if arg not in BINARY_CONFIGS:
+                print('Unknown binary config "{}". Available: {}'.format(arg, ', '.join(BINARY_CONFIGS.keys())))
+                sys.exit(2)
+            gBinaryConfig = arg
+        elif opt in ("-T", "--tertiary-config"):
+            if arg not in TERTIARY_CONFIGS:
+                print('Unknown tertiary config "{}". Available: {}'.format(arg, ', '.join(TERTIARY_CONFIGS.keys())))
+                sys.exit(2)
+            gTertiaryConfig = arg
 
     if gBatch:
         plt.ioff()
@@ -677,7 +717,8 @@ def main(argv):
         plt.ion()
 
     print('*** Settings:')
-    print('tag={:}, batch={:}, solarConfig={:}'.format(gTag, gBatch, gSolarConfig))
+    print('tag={:}, batch={:}, system={:}, solarConfig={:}, binaryConfig={:}, tertiaryConfig={:}'.format(
+        gTag, gBatch, gSystemType, gSolarConfig, gBinaryConfig, gTertiaryConfig))
 
     # STEERING !
     cw = 798
@@ -686,10 +727,12 @@ def main(argv):
     dt = 0.05*kday #0.1*kday
     Nsteps = 3*30000 # 12000
     
-    systems = [ MakeSolarSystem(cw, ch, printstep, interactive=(not gBatch), solarConfig=gSolarConfig),
-                #MakeBinary(cw, ch, printstep),
-                #MakeTertiary(cw, ch, printstep)
-    ]
+    if gSystemType == 'binary':
+        systems = [MakeBinary(cw, ch, printstep, interactive=(not gBatch), binaryConfig=gBinaryConfig)]
+    elif gSystemType == 'tertiary':
+        systems = [MakeTertiary(cw, ch, printstep, interactive=(not gBatch), tertiaryConfig=gTertiaryConfig)]
+    else:
+        systems = [MakeSolarSystem(cw, ch, printstep, interactive=(not gBatch), solarConfig=gSolarConfig)]
 
     for system in systems:
         system.Print()
